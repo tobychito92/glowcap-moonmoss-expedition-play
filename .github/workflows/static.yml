@@ -34,6 +34,14 @@ jobs:
           test -s site/dist/bundle.js
           test -d site/assets
           test ! -e site/src
+          if [ -e moonmoss-release.js ] || [ -L moonmoss-release.js ]; then
+            test -f moonmoss-release.js && test ! -L moonmoss-release.js
+            test "$(stat -c %s moonmoss-release.js)" -le 3145728
+            grep -Fq 'glowcap_moonmoss_expedition_save_v1' moonmoss-release.js
+            node --input-type=module --check < moonmoss-release.js
+            install -m 0644 moonmoss-release.js site/dist/bundle.js
+            sha256sum site/dist/bundle.js
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
