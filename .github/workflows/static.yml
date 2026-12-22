@@ -1,0 +1,41 @@
+name: Publish Moonmoss Expedition
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: moonmoss-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@v5
+      - name: Verify and unpack only the play build
+        shell: bash
+        run: |
+          echo '5de04b0ddb4250aca2406cf7d3edd1d28a9b37abca1353f37d6103d5c8553c65  Moonmoss-Expedition-Play.zip' | sha256sum -c -
+          unzip -tq Moonmoss-Expedition-Play.zip
+          unzip -q Moonmoss-Expedition-Play.zip -d site
+          test -s site/index.html
+          test -s site/dist/bundle.js
+          test -d site/assets
+          test ! -e site/src
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
