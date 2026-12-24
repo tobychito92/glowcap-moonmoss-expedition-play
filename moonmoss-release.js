@@ -8917,8 +8917,16 @@ var ChapterRealmEngine = class {
             hero.group.position.copy(hero.pos);
           }
         } else if ((h.kind === "heat" || h.kind === "shell") && this.hazardHitCd <= 0) {
-          this.hazardHitCd = 1.2;
-          this.cb.onDamagePlayer(1);
+          if (h.kind === "heat" && this.currentZone.id === "4B" && this.currentZone.mechanic === "ch4_amber_forge") {
+            if (hero.hp <= 0 || hero.isInvulnerable()) continue;
+            this.cb.onDamagePlayer(1);
+            // Only an accepted original hit starts its own protection, even if a potion immediately heals it.
+            if (!(hero.invulnTimer > 0)) continue;
+            this.hazardHitCd = 1.2;
+          } else {
+            this.hazardHitCd = 1.2;
+            this.cb.onDamagePlayer(1);
+          }
           this.cb.onToast(h.kind === "shell" ? "\u88AB\u62CB\u6BBC\u64CA\u4E2D\uFF01\u7559\u610F\u7D05\u5708\u843D\u9EDE\u9810\u8B66" : "\u9AD8\u6EAB\u707C\u50B7\uFF01\u8ACB\u8D81\u51B7\u537B\u7A97\u904B\u9001\u71B1\u576F", 1.8);
         } else if (h.kind === "hush" && this.hazardHitCd <= 0 && hushTravel > 0.015) {
           this.hazardHitCd = 1.4;
