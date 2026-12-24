@@ -4677,6 +4677,7 @@ var amberResinPools = [[-5.2, -8.5], [5.2, -17.5]];
 
 var mistlampDomeRadius = 2.1;
 
+var cloudStacksDryWaypoints = [[-7.5,3],[-3.3,-5.4],[3.1,-6.4],[7.5,-11.1],[7.5,-15.55],[-1.55,-17]];
 var ChapterRealmEngine = class {
   scene;
   models;
@@ -9307,6 +9308,32 @@ var ChapterRealmEngine = class {
     return next ? `${this.chimeProgress}/3 \xB7 ${lang === "en" ? "Next" : "\u4E0B\u500B"} ${next}` : null;
   }
 
+  cloudStacksSpanPhase() {
+    if (!this.active || this.currentZone?.id !== "3B" || this.currentZone.mechanic !== "ch3_cloud_stacks" ||
+        this.zoneCompleted || this.relicClaimed || this.mechanicReady) return null;
+    const first = this.nodes.find(n => n.id === "bind_1" && n.kind === "relay" && n.active && n.state === 1);
+    const second = this.nodes.find(n => n.id === "bind_2" && n.kind === "relay" && n.active && n.state === 0);
+    return first && second ? second : null;
+  }
+
+  cloudStacksDryAnchor(hero, second) {
+    const { x, y, z } = hero.pos;
+    if (y !== 0 || !(hero.hp > 0) || this.heroJumpArc || !this.canStandAt(x, z) ||
+        !this.walkRects.some(r => r.active && r.id === "book_bridge_1")) return null;
+    // Endpoint body clearance inside the same convex live piece makes its entire straight leg dry.
+    const m = 0.26;
+    for (let i = cloudStacksDryWaypoints.length; i >= 0; i--) {
+      const [tx, tz] = i === cloudStacksDryWaypoints.length ? [second.x, second.z] : cloudStacksDryWaypoints[i];
+      const onRect = this.walkRects.some(r => r.active &&
+        Math.min(x, tx) >= r.minX + m && Math.max(x, tx) <= r.maxX - m &&
+        Math.min(z, tz) >= r.minZ + m && Math.max(z, tz) <= r.maxZ - m);
+      const onCircle = !onRect && this.walkCircles.some(r => r.active && r.radius > m &&
+        Math.max((x - r.cx) ** 2 + (z - r.cz) ** 2, (tx - r.cx) ** 2 + (tz - r.cz) ** 2) <= (r.radius - m) ** 2);
+      if (onRect || onCircle) return { x: tx, z: tz };
+    }
+    return null;
+  }
+
   getStatus(hero, lang = "zh") {
     if (!this.active || !this.currentChapter || !this.currentZone) return null;
     let contextPromptZh = null;
@@ -9441,6 +9468,15 @@ var ChapterRealmEngine = class {
       if (exit) {
         targetX = exit.x;
         targetZ = exit.z;
+      }
+    }
+    const spanSecond = this.cloudStacksSpanPhase();
+    if (spanSecond) {
+      const anchor = this.cloudStacksDryAnchor(hero, spanSecond);
+      compassPaused = anchor === null;
+      if (anchor) {
+        targetX = anchor.x;
+        targetZ = anchor.z;
       }
     }
     let seamvineHint = null;
