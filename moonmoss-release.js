@@ -11087,6 +11087,25 @@ function clearSaveData(keepLang, keepMuted) {
   }
   return fresh;
 }
+function readNewGameLocalGuard(hasLoadedSave) {
+  try {
+    const raw = window.localStorage.getItem(SAVE_KEY);
+    if (raw === null) return { mode: hasLoadedSave ? "confirm" : "empty", raw };
+    const data = JSON.parse(raw);
+    const fields = Object.keys(DEFAULT_SAVE);
+    if (!data || typeof data !== "object" || Array.isArray(data) ||
+        data.schemaVersion !== DEFAULT_SAVE.schemaVersion ||
+        Object.keys(data).length !== fields.length) return { mode: "blocked", raw };
+    const normalized = sanitizeSave(data);
+    if (!fields.every((key) => Object.hasOwn(data, key) &&
+        JSON.stringify(data[key]) === JSON.stringify(normalized[key]))) return { mode: "blocked", raw };
+    const hasProgress = fields.some((key) => key !== "lang" && key !== "muted" &&
+        JSON.stringify(data[key]) !== JSON.stringify(DEFAULT_SAVE[key]));
+    return { mode: hasLoadedSave || hasProgress ? "confirm" : "empty", raw };
+  } catch {
+    return { mode: "blocked" };
+  }
+}
 function registerAutoSave(getSnapshot) {
   try {
     const pf = window.pillowfort?.storage;
@@ -11108,6 +11127,9 @@ var STRINGS = {
     play: "\u958B\u59CB\u5192\u96AA",
     continue: "\u7E7C\u7E8C\u5192\u96AA",
     newGame: "\u91CD\u65B0\u958B\u59CB",
+    resetWarning: "現有冒險進度將被覆蓋。確定重新開始？",
+    resetBlocked: "無法確認現有存檔可安全覆蓋。未有變更。",
+    resetCancel: "取消",
     resume: "\u7E7C\u7E8C",
     pauseTitle: "\u66AB\u505C",
     settings: "\u8A2D\u5B9A",
@@ -11195,6 +11217,9 @@ var STRINGS = {
     play: "Play",
     continue: "Continue",
     newGame: "New Game",
+    resetWarning: "Your existing adventure progress will be replaced. Start over?",
+    resetBlocked: "This save cannot be verified for replacement. Nothing was changed.",
+    resetCancel: "Cancel",
     resume: "Resume",
     pauseTitle: "Paused",
     settings: "Settings",
@@ -11499,6 +11524,18 @@ var GameUI = class {
   }
   buildDom() {
     this.root.innerHTML = `
+      <style>
+        #moonmoss-reset-dialog {
+          width: min(480px, calc(100% - 32px));
+          max-height: calc(100% - 32px);
+          overflow: auto;
+          border: 0;
+          padding: 0;
+          background: transparent;
+        }
+        #moonmoss-reset-dialog::backdrop { background: rgba(8, 18, 26, 0.55); }
+        #moonmoss-reset-accept[hidden] { display: none; }
+      </style>
       <style id="moonmoss-dock-portrait-css">
         @media (max-width: 520px) and (orientation: portrait) {
           #hud.moonmoss-dock-portrait .hud-top {
@@ -11717,6 +11754,17 @@ var GameUI = class {
         </div>
       </div>
 
+      <dialog id="moonmoss-reset-dialog" aria-labelledby="moonmoss-reset-title" aria-describedby="moonmoss-reset-copy">
+        <div class="modal-panel">
+          <h2 class="modal-title" id="moonmoss-reset-title"></h2>
+          <p class="modal-desc" id="moonmoss-reset-copy"></p>
+          <div class="title-actions">
+            <button class="story-btn" id="moonmoss-reset-cancel" type="button" autofocus></button>
+            <button class="story-btn secondary" id="moonmoss-reset-accept" type="button"></button>
+          </div>
+        </div>
+      </dialog>
+
       <!-- Chapter Atlas Modal (Chapters 1 - 23) -->
       <div class="overlay-screen overlay-backdrop" id="screen-atlas" role="dialog" aria-modal="true">
         <div class="modal-panel atlas-modal-panel">
@@ -11836,7 +11884,7 @@ var GameUI = class {
     this.desktopLanternRingEl = document.getElementById("desktop-lantern-ring");
     this.volSliderEl = document.getElementById("settings-vol-slider");
     this.volPctEl = document.getElementById("settings-vol-pct");
-    document.getElementById("btn-play").addEventListener("click", () => this.cb.onPlayNew());
+    document.getElementById("btn-play").addEventListener("click", (event) => this.cb.onPlayNew(event.currentTarget));
     document.getElementById("btn-continue").addEventListener("click", () => this.cb.onContinue());
     document.getElementById("btn-pause").addEventListener("click", () => this.cb.onPauseToggle());
     document.getElementById("btn-hud-atlas").addEventListener("click", () => this.openAtlas());
@@ -11848,14 +11896,15 @@ var GameUI = class {
     });
     document.getElementById("btn-victory-ch2").addEventListener("click", () => this.cb.onSelectZone("2A"));
     document.getElementById("btn-resume").addEventListener("click", () => this.cb.onPauseToggle());
-    document.getElementById("btn-pause-replay").addEventListener("click", () => this.cb.onReplay());
+    document.getElementById("btn-pause-replay").addEventListener("click", (event) => this.cb.onReplay(event.currentTarget));
     document.getElementById("btn-pause-menu").addEventListener("click", () => this.cb.onBackToTitle());
     document.getElementById("btn-retry").addEventListener("click", () => this.cb.onRetryCheckpoint());
     document.getElementById("btn-defeat-menu").addEventListener("click", () => this.cb.onBackToTitle());
     document.getElementById("btn-victory-village").addEventListener("click", () => this.cb.onReturnVillage());
-    document.getElementById("btn-victory-replay").addEventListener("click", () => this.cb.onReplay());
+    document.getElementById("btn-victory-replay").addEventListener("click", (event) => this.cb.onReplay(event.currentTarget));
     document.getElementById("btn-gear-vest").addEventListener("click", () => this.cb.onSelectGear("ember_vest"));
     document.getElementById("btn-gear-charm").addEventListener("click", () => this.cb.onSelectGear("firefly_charm"));
+    this.bindNewGameGate();
     document.getElementById("btn-dialogue-ok").addEventListener("click", () => this.advanceDialogue());
     this.contextBtn.addEventListener("click", () => this.cb.onContextInteract());
     document.getElementById("title-btn-settings").addEventListener("click", () => this.openSettings());
@@ -11971,6 +12020,52 @@ var GameUI = class {
     this.touchDashSweepEl = document.getElementById("tbtn-dash-sweep");
     this.touchLanternRingEl = document.getElementById("tbtn-lantern-ring");
     this.touchLanternSweepEl = document.getElementById("tbtn-lantern-sweep");
+  }
+  showNewGameGate(mode, opener, apply) {
+    const dialog = document.getElementById("moonmoss-reset-dialog");
+    if (dialog.open) return;
+    const confirm = mode === "confirm";
+    const accept = document.getElementById("moonmoss-reset-accept");
+    const cancel = document.getElementById("moonmoss-reset-cancel");
+    document.getElementById("moonmoss-reset-title").textContent = t(this.lang, "newGame");
+    document.getElementById("moonmoss-reset-copy").textContent = t(this.lang, confirm ? "resetWarning" : "resetBlocked");
+    cancel.textContent = t(this.lang, confirm ? "resetCancel" : "close");
+    accept.textContent = t(this.lang, "newGame");
+    accept.hidden = !confirm;
+    accept.disabled = !confirm;
+    this.pendingNewGame = confirm ? apply : null;
+    this.newGameOpener = opener;
+    try {
+      dialog.showModal();
+    } catch {
+      this.pendingNewGame = null;
+      this.newGameOpener = null;
+      return;
+    }
+    cancel.focus();
+  }
+  isNewGameGateOpen() {
+    return document.getElementById("moonmoss-reset-dialog").open;
+  }
+  finishNewGameGate(confirmed) {
+    const dialog = document.getElementById("moonmoss-reset-dialog");
+    const apply = confirmed ? this.pendingNewGame : null;
+    if (!dialog.open || (confirmed && !apply)) return;
+    const opener = this.newGameOpener;
+    this.pendingNewGame = null;
+    this.newGameOpener = null;
+    dialog.close();
+    if (apply) apply();
+    else if (opener?.isConnected) opener.focus();
+  }
+  bindNewGameGate() {
+    const dialog = document.getElementById("moonmoss-reset-dialog");
+    document.getElementById("moonmoss-reset-cancel").addEventListener("click", () => this.finishNewGameGate(false));
+    document.getElementById("moonmoss-reset-accept").addEventListener("click", () => this.finishNewGameGate(true));
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      this.finishNewGameGate(false);
+    });
   }
   updateJoyFromPoint(cx, cy, maxR, knob) {
     const dx = cx - this.joyCenter.x;
@@ -14223,11 +14318,11 @@ var GlowcapGame = class {
     this.audio = new AudioManager(this.save.muted);
     this.ui = new GameUI(
       {
-        onPlayNew: () => this.startNewGame(),
+        onPlayNew: (opener) => this.requestNewGame(opener),
         onContinue: () => this.continueFromSave(),
         onPauseToggle: () => this.togglePause(),
         onBackToTitle: () => this.goToTitle(),
-        onReplay: () => this.startNewGame(),
+        onReplay: (opener) => this.requestNewGame(opener),
         onReturnVillage: () => this.returnToRestoredVillage(),
         onRetryCheckpoint: () => this.retryFromCheckpoint(),
         onMuteToggle: () => this.toggleMute(),
@@ -14384,6 +14479,23 @@ var GlowcapGame = class {
     this.ui.setHasSave(true);
     persistSaveData(this.save);
   }
+  requestNewGame(opener) {
+    if (!this.hero || this.ui.isNewGameGateOpen()) return;
+    const existing = readNewGameLocalGuard(this.save.hasSave);
+    if (existing.mode === "empty") {
+      this.startNewGame();
+      return;
+    }
+    const originScreen = this.screen;
+    this.ui.showNewGameGate(existing.mode, opener, () => {
+      const current = readNewGameLocalGuard(this.save.hasSave);
+      if (this.screen === originScreen && current.mode === "confirm" && current.raw === existing.raw) {
+        this.startNewGame();
+      } else {
+        this.ui.showNewGameGate("blocked", opener);
+      }
+    });
+  }
   startNewGame() {
     if (!this.hero) return;
     this.audio.unlock();
@@ -14517,6 +14629,18 @@ var GlowcapGame = class {
   }
   bindInputs() {
     window.addEventListener("keydown", (e) => {
+      const activatingButton = e.code === "Enter" || e.code === "Space";
+      if (this.ui.isNewGameGateOpen()) {
+        if (activatingButton && e.repeat) e.preventDefault();
+        return;
+      }
+      if (activatingButton && e.target instanceof HTMLButtonElement &&
+          ((this.screen === "title" && e.target.id === "btn-play") ||
+           (this.screen === "paused" && e.target.id === "btn-pause-replay") ||
+           (this.screen === "victory" && e.target.id === "btn-victory-replay"))) {
+        if (e.repeat) e.preventDefault();
+        return;
+      }
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
         e.preventDefault();
       }
@@ -14554,7 +14678,7 @@ var GlowcapGame = class {
           if (this.save.hasSave) {
             this.continueFromSave();
           } else {
-            this.startNewGame();
+            this.requestNewGame(document.getElementById("btn-play"));
           }
         }
         return;
