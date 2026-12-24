@@ -4733,6 +4733,7 @@ var ChapterRealmEngine = class {
   // -1..1 (<0 low tide, >0 high tide)
   windActive = false;
   windTimer = 0;
+  archiveFootBraceCycle = null;
   heatSafe = true;
   zoneCompleted = false;
   relicClaimed = false;
@@ -4825,6 +4826,7 @@ var ChapterRealmEngine = class {
     this.winchBraceRemaining = 0;
     this.winchBracedForCrossing = false;
     this.fireflyEarlyMud = false;
+    this.archiveFootBraceCycle = null;
     this.lilyworkBrace = null;
     this.dynamicMeshes = [];
     this.beams = [];
@@ -7569,7 +7571,29 @@ var ChapterRealmEngine = class {
     this.evaluateRelayProgress(n.id);
   }
 
-  onInteract(hero, chargedPulse) {
+  archiveFootBraceEligible(hero) {
+    if (!this.active || this.currentZone?.id !== "3A" || this.currentZone.mechanic !== "ch3_sky_archive" ||
+        this.zoneCompleted || this.relicClaimed || this.ride?.riding || this.heroJumpArc ||
+        hero.hp <= 0 || hero.pos.y !== 0 || hero.dashTimer > 0 || hero.attackTimer > 0) return false;
+    const { x, z } = hero.pos;
+    // Same authored shelf footprints as the original gust solver; neither enlarged nor replaced.
+    if (Math.abs(z + 5) < 1.8 && Math.abs(x + 5) < 2.2 ||
+        Math.abs(z + 13) < 1.8 && Math.abs(x - 5) < 2.2 ||
+        Math.abs(z + 21) < 1.8 && Math.abs(x + 5) < 2.2) return false;
+    return this.hazards.some(h => h.kind === "wind" &&
+      x >= h.minX && x <= h.maxX && z >= h.minZ && z <= h.maxZ) && this.canStandAt(x, z);
+  }
+
+  archiveFootBraceHeld(hero) {
+    return this.archiveFootBraceCycle !== null &&
+      this.archiveFootBraceCycle === Math.floor(this.elapsed / 6) && this.archiveFootBraceEligible(hero);
+  }
+
+  clearArchiveFootBrace() {
+    this.archiveFootBraceCycle = null;
+  }
+
+  onInteract(hero, chargedPulse, archiveBraceAllowed = false) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
@@ -7627,7 +7651,11 @@ var ChapterRealmEngine = class {
         best = n;
       }
     }
-    if (!best) return false;
+    if (!best) {
+      if (!archiveBraceAllowed || !this.archiveFootBraceEligible(hero)) return false;
+      this.archiveFootBraceCycle = Math.floor(this.elapsed / 6);
+      return true;
+    }
     if (best.kind === "prism" && best.id === "tide_prism" && this.currentZone.mechanic === "ch6_tideglass_reliquary") {
       return this.canFocusTideglassPrism(hero, best) && (chargedPulse?.() ?? false);
     }
@@ -8819,6 +8847,7 @@ var ChapterRealmEngine = class {
     }
     this.windTimer = this.elapsed % 6;
     this.windActive = this.windTimer > 3.2;
+    if (this.archiveFootBraceCycle !== null && !this.archiveFootBraceHeld(hero)) this.clearArchiveFootBrace();
     this.heatSafe = this.elapsed % 6 < 3.4;
     for (const h of this.hazards) {
       if (h.kind === "wind") {
@@ -8882,7 +8911,7 @@ var ChapterRealmEngine = class {
       if (h.active && hero.pos.x >= h.minX && hero.pos.x <= h.maxX && hero.pos.z >= h.minZ && hero.pos.z <= h.maxZ) {
         if (h.kind === "wind") {
           const sheltered = this.ride && this.ride.riding && this.ride.braked || Math.abs(hero.pos.z - -5) < 1.8 && Math.abs(hero.pos.x - -5) < 2.2 || Math.abs(hero.pos.z - -13) < 1.8 && Math.abs(hero.pos.x - 5) < 2.2 || Math.abs(hero.pos.z - -21) < 1.8 && Math.abs(hero.pos.x - -5) < 2.2;
-          if (!sheltered && !(this.ride && this.ride.riding)) {
+          if (!sheltered && !(this.ride && this.ride.riding) && (this.currentZone.id !== "3A" || !this.archiveFootBraceHeld(hero))) {
             const pushed = this.resolvePlayerPosition(hero.pos.x + (h.pushX || 4.5) * dt, hero.pos.z);
             hero.pos.x = pushed.x;
             hero.pos.z = pushed.z;
@@ -9585,7 +9614,17 @@ var ChapterRealmEngine = class {
         : foldstarHeld ? (lang === "en" ? "Bridge held" : "\u8173\u4E0B\u7D19\u6A4B\u4FDD\u6301\u5C55\u958B") : null)
       : null;
     const moonwaterSkitterHint = this.currentZone.id === "2A" ? this.moonwaterSkitterHint(hero, lang) : null;
-    const baseSub = moonwaterSkitterHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
+    let archiveWindHint = null;
+    if (this.currentZone.id === "3A" && this.currentZone.mechanic === "ch3_sky_archive") {
+      const en = lang === "en", held = this.archiveFootBraceHeld(hero);
+      if (!contextPromptZh && !held && this.archiveFootBraceEligible(hero)) {
+        contextPromptZh = en ? "Brace against wind" : "站穩抗風";
+      }
+      archiveWindHint = this.windActive
+        ? held ? (en ? "Gust · Braced" : "強風 · 已站穩") : (en ? "Gust · Seek cover" : "強風 · 避入掩體")
+        : held ? (en ? "Braced for next gust" : "已準備抗風") : (en ? "Calm · Cross" : "風平 · 可通行");
+    }
+    const baseSub = moonwaterSkitterHint ?? archiveWindHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
     const guardTag = !this.zoneCompleted && totalGuards > 0 ? ` \xB7 \u5B88\u885B ${totalGuards - aliveGuards.length}/${totalGuards}` : "";
     return {
       zoneId: this.currentZone.id,
@@ -12390,6 +12429,7 @@ var GameUI = class {
     if (this.atlasOpen) this.renderAtlasGrid();
   }
   openAtlas() {
+    this.cb?.onAtlasOpen?.();
     this.atlasOpen = true;
     this.renderAtlasGrid();
     this.atlasEl.classList.add("visible");
@@ -14443,6 +14483,9 @@ var GlowcapGame = class {
         onLangSet: (lang) => this.setLang(lang),
         onSelectGear: (g) => this.selectGear(g),
         onContextInteract: () => this.interactNearest(),
+        onAtlasOpen: () => {
+          if (this.activeZoneId === "3A") this.realm?.clearArchiveFootBrace();
+        },
         onDialogueClose: () => this.closeDialogue(),
         onTouchAttack: () => this.doAttack(),
         onTouchDash: () => this.doDash(),
@@ -14731,6 +14774,7 @@ var GlowcapGame = class {
     this.particles.burst(this.hero.pos.x, 1, this.hero.pos.z, 24, 16770168, 4.5, 3, 1.2, 0.7, 3);
   }
   setScreen(s) {
+    if (s !== "playing" && this.activeZoneId === "3A") this.realm?.clearArchiveFootBrace();
     if (s !== "playing" && this.activeZoneId === "6B") this.realm?.clearLilyworkBrace();
     this.screen = s;
     this.ui.setScreen(s, this.activeZoneId === "2C" || this.activeZoneId === "2A");
@@ -14811,13 +14855,14 @@ var GlowcapGame = class {
           this.doLanternPulse();
         }
       }
-      if (e.code === "KeyF") this.interactNearest();
+      if (e.code === "KeyF") this.interactNearest(!e.repeat);
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
     });
     window.addEventListener("blur", () => {
       this.keys.clear();
+      if (this.activeZoneId === "3A") this.realm?.clearArchiveFootBrace();
     });
     this.canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -14983,9 +15028,18 @@ var GlowcapGame = class {
       }
     }
   }
-  tryContextualInteract(onlyIfVeryClose) {
+  tryContextualInteract(onlyIfVeryClose, newPress = true) {
     if (this.activeZoneId !== "1") {
       if (onlyIfVeryClose) return false;
+      if (this.activeZoneId === "3A") {
+        const keys = this.keys;
+        const mx = +(keys.has("KeyD") || keys.has("ArrowRight")) - +(keys.has("KeyA") || keys.has("ArrowLeft")) + this.ui.joyX;
+        const mz = +(keys.has("KeyS") || keys.has("ArrowDown")) - +(keys.has("KeyW") || keys.has("ArrowUp")) + this.ui.joyY;
+        // Do not poll gamepad here: the one original normalized simulation sample is the authority below.
+        const mayBrace = newPress && this.screen === "playing" && !this.ui.isAtlasOpen() &&
+          !this.ui.isSettingsOpen() && Math.hypot(mx, mz) <= 0.05;
+        return this.realm.onInteract(this.hero, undefined, mayBrace);
+      }
       if (this.activeZoneId === "6C") {
         return this.realm.onInteract(this.hero, () => {
           if (this.screen !== "playing" || this.ui.isDialogueVisible() ||
@@ -15020,13 +15074,13 @@ var GlowcapGame = class {
     }
     return false;
   }
-  interactNearest() {
+  interactNearest(newPress = true) {
     if (this.screen !== "playing") return;
     if (this.ui.isDialogueVisible()) {
       this.closeDialogue();
       return;
     }
-    this.tryContextualInteract(false);
+    this.tryContextualInteract(false, newPress);
   }
   talkToElder() {
     this.audio.play("ui", 0.6);
@@ -15175,6 +15229,9 @@ var GlowcapGame = class {
       this.ui.notifyAction("move");
     }
     if (this.activeZoneId !== "1") {
+      if (this.activeZoneId === "3A" && this.realm.archiveFootBraceCycle !== null &&
+          (Math.hypot(mx, mz) > 0.05 || this.hero.dashTimer > 0 || this.hero.attackTimer > 0 ||
+           this.ui.isDialogueVisible() || this.ui.isSettingsOpen())) this.realm.clearArchiveFootBrace();
       // Check before Hero.update changes Dash/attack timers, including the last stock dash tick.
       const hushlight = this.activeZoneId === "12A";
       const hushX = hushlight ? this.hero.pos.x : 0;
