@@ -14733,7 +14733,7 @@ var GlowcapGame = class {
   setScreen(s) {
     if (s !== "playing" && this.activeZoneId === "6B") this.realm?.clearLilyworkBrace();
     this.screen = s;
-    this.ui.setScreen(s, this.activeZoneId === "2C");
+    this.ui.setScreen(s, this.activeZoneId === "2C" || this.activeZoneId === "2A");
     this.updatePublicState();
   }
   closeDialogue() {
