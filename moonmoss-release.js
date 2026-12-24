@@ -4837,6 +4837,7 @@ var ChapterRealmEngine = class {
     this.shadowScreenMeshes = [];
     this.carryingItem = null;
     this.marketSecondItem = null;
+    this.seamvineGuideChoice = null;
     this.carryVisual = null;
     this.deliveredCount = 0;
     this.chimeProgress = 0;
@@ -9162,6 +9163,48 @@ var ChapterRealmEngine = class {
     return this.mechanicReady || this.zoneCompleted ? null : en ? "Use middle bridge" : "\u53EF\u8D70\u4E2D\u6A4B\u907F\u71B1";
   }
 
+  seamvineOrchardGuide(hero, lang) {
+    const { x, y, z } = hero.pos;
+    if (hero.hp <= 0 || y !== 0 || this.heroJumpArc || !Number.isFinite(x) ||
+        !Number.isFinite(z) || !this.canStandAt(x, z)) return null;
+    // Convex inner portions of the five authored 18A floor pieces. Insets cover the
+    // original .26m actor footprint even at a seam; bridge/relic geometry is not used.
+    const inSouth = Math.abs(x) <= 11.31 && z >= -2.31 && z <= 3.81;
+    const inNorth = Math.abs(x) <= 11.31 && z >= -21.31 && z <= -16.69;
+    const arm = Math.abs(x) >= 5.69 && Math.abs(x) <= 11.81 &&
+      z >= -20.31 && z <= -1.69 ? Math.sign(x) : 0;
+    const inLanding = Math.hypot(x, z - 7.5) <= 4.61;
+    const east = this.nodes.find(n => n.id === "bed_e" && n.kind === "relay" && n.active && n.state === 0);
+    const west = this.nodes.find(n => n.id === "bed_w" && n.kind === "relay" && n.active && n.state === 0);
+    let best = null, retained = null;
+    const offer = (path, bed, targetX, targetZ, nextLeg) => {
+      const cost = Math.hypot(x - targetX, z - targetZ) + nextLeg;
+      const key = bed.id + ":" + path;
+      const step = { key, bed, path, cost, x: targetX, z: targetZ };
+      if (best === null || cost < best.cost) best = step;
+      if (key === this.seamvineGuideChoice) retained = step;
+    };
+    for (const bed of [west, east]) {
+      if (!bed) continue;
+      const side = Math.sign(bed.x);
+      if (arm === side) offer("bed", bed, bed.x, bed.z, 0);
+      if (inSouth) offer("south", bed, bed.x, -2, 9);
+      else if (arm === -side) offer("south", bed, -bed.x, -2, 2 * Math.abs(bed.x) + 9);
+      if (inNorth) offer("north", bed, bed.x, -19, 8);
+      else if (arm === -side) offer("north", bed, -bed.x, -19, 2 * Math.abs(bed.x) + 8);
+      if (inLanding && !inSouth) offer("ingress", bed, 0, 3.15, Math.hypot(bed.x, 5.15) + 9);
+    }
+    if (!best) return null;
+    const chosen = retained && retained.cost <= best.cost + 0.75 ? retained : best;
+    this.seamvineGuideChoice = chosen.key;
+    const en = lang === "en", westward = chosen.bed.id === "bed_w";
+    const bedName = en ? (westward ? "West bed" : "East bed") : (westward ? "西苗床" : "東苗床");
+    const routeName = chosen.path === "south" ? (en ? "South path" : "南徑")
+      : chosen.path === "north" ? (en ? "North path" : "北徑")
+      : chosen.path === "ingress" ? (en ? "Walkway" : "沿小徑") : null;
+    return { x: chosen.x, z: chosen.z, hint: routeName ? routeName + " · " + bedName : bedName };
+  }
+
   canopyGuideStep(hero, mask) {
     const { x, y, z } = hero.pos;
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(y) || Math.abs(y) > 0.75 || hero.hp <= 0 || this.heroJumpArc) return -1;
@@ -9386,6 +9429,22 @@ var ChapterRealmEngine = class {
         targetZ = exit.z;
       }
     }
+    let seamvineHint = null;
+    if (this.currentZone.id === "18A" && this.currentZone.mechanic === "ch18_seamvine_orchard") {
+      const unlit = !this.zoneCompleted && !this.relicClaimed && this.nodes.some(n =>
+        n.active && n.kind === "relay" && n.state === 0 && (n.id === "bed_w" || n.id === "bed_e"));
+      if (unlit) {
+        const guide = this.seamvineOrchardGuide(hero, lang);
+        compassPaused = !guide;
+        if (guide) {
+          targetX = guide.x;
+          targetZ = guide.z;
+          seamvineHint = guide.hint;
+        }
+      } else {
+        this.seamvineGuideChoice = null;
+      }
+    }
     let dockHint = null;
     if (ferry && (ferry.riding || dockSide)) {
       const en = lang === "en";
@@ -9440,7 +9499,7 @@ var ChapterRealmEngine = class {
         ? (lang === "en" ? "Bridges secured" : "\u7D19\u6A4B\u5DF2\u56FA\u5B9A")
         : foldstarHeld ? (lang === "en" ? "Bridge held" : "\u8173\u4E0B\u7D19\u6A4B\u4FDD\u6301\u5C55\u958B") : null)
       : null;
-    const baseSub = (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
+    const baseSub = seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
     const guardTag = !this.zoneCompleted && totalGuards > 0 ? ` \xB7 \u5B88\u885B ${totalGuards - aliveGuards.length}/${totalGuards}` : "";
     return {
       zoneId: this.currentZone.id,
