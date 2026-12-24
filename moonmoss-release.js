@@ -7454,6 +7454,18 @@ var ChapterRealmEngine = class {
     }
     return handled;
   }
+  canRecallMoonboat(dock, hero, requireCharge = true) {
+    const r = this.ride;
+    if (!this.active || this.currentZone?.id !== "2C" ||
+        this.currentZone.mechanic !== "ch2_starwheel_ferry" || this.zoneCompleted || this.relicClaimed ||
+        dock?.kind !== "dock" || dock.id !== "dock_near" || !dock.active ||
+        !r || r.riding || r.braked || r.dockedAt !== "moving" || r.dir !== 1 ||
+        !(r.t >= 0.30 && r.t < 1 && r.dockPause <= 0)) return false;
+    const { x, y, z } = hero.pos;
+    return hero.hp > 0 && y === 0 && !this.heroJumpArc && Math.hypot(x - dock.x, z - dock.z) < 3.2 &&
+      (!requireCharge || (Number.isFinite(hero.lanternCooldown) && hero.lanternCooldown <= 0)) && this.canStandAt(x, z);
+  }
+
   loadedWinchInGust(r) {
     if (this.currentZone?.mechanic !== "ch4_winchworks" || this.zoneCompleted ||
         !r.riding || r.dir !== 1 || r.braked || !this.windActive ||
@@ -7538,7 +7550,7 @@ var ChapterRealmEngine = class {
     this.evaluateRelayProgress(n.id);
   }
 
-  onInteract(hero, prismPulse) {
+  onInteract(hero, chargedPulse) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
@@ -7598,7 +7610,7 @@ var ChapterRealmEngine = class {
     }
     if (!best) return false;
     if (best.kind === "prism" && best.id === "tide_prism" && this.currentZone.mechanic === "ch6_tideglass_reliquary") {
-      return this.canFocusTideglassPrism(hero, best) && (prismPulse?.() ?? false);
+      return this.canFocusTideglassPrism(hero, best) && (chargedPulse?.() ?? false);
     }
     if (best.kind === "portal_prev") {
       const prev = getPrevZoneId(this.currentZone.id);
@@ -7639,6 +7651,8 @@ var ChapterRealmEngine = class {
         this.ride.dockPause = 0.25;
         this.audio.play("ui", 0.7);
         this.cb.onToast(wantStart ? "\u5DF2\u767B\u821F\uFF01\u5411\u5C0D\u5CB8\u555F\u822A" : "\u5DF2\u767B\u821F\uFF01\u8FD4\u56DE\u8FD1\u5CB8", 1.8);
+      } else if (this.canRecallMoonboat(best, hero) && chargedPulse?.()) {
+        this.ride.dir = -1;
       } else {
         this.cb.onToast("\u8ACB\u7B49\u5019\u505C\u9760\u8A0A\u865F\uFF0C\u6E21\u821F\u6B63\u9760\u5CB8\u4E2D\u2026", 1.8);
       }
@@ -9456,6 +9470,18 @@ var ChapterRealmEngine = class {
         const board = ferry.dockedAt === dockSide;
         contextPromptZh = board ? (en ? "Board" : "登舟") : null;
         dockHint = board ? (en ? "Ferry ready" : "月舟已到") : (en ? "Wait at dock" : "等候月舟");
+        if (!board && dockSide === "start" && this.currentZone.id === "2C" &&
+            !this.zoneCompleted && !this.relicClaimed) {
+          const dock = this.nodes.find(n => n.id === "dock_near");
+          if (this.canRecallMoonboat(dock, hero)) {
+            contextPromptZh = en ? "Call ferry · Lantern" : "提燈召舟";
+            dockHint = en ? "Wait or call" : "等候或提燈召舟";
+          } else if (hero.lanternCooldown > 0 && this.canRecallMoonboat(dock, hero, false)) {
+            dockHint = en ? "Lantern cooling · Wait" : "提燈冷卻 · 等候月舟";
+          } else if (ferry.dockedAt === "moving" && ferry.dir === -1) {
+            dockHint = en ? "Ferry returning" : "月舟正回航";
+          }
+        }
       }
     }
     let cloudHint = null;
@@ -14879,6 +14905,14 @@ var GlowcapGame = class {
               this.ui.isAtlasOpen() || this.ui.isSettingsOpen()) return false;
           this.doLanternPulse();
           return true;
+        });
+      }
+      if (this.activeZoneId === "2C") {
+        return this.realm.onInteract(this.hero, () => {
+          if (this.screen !== "playing" || this.ui.isDialogueVisible() ||
+              this.ui.isAtlasOpen() || this.ui.isSettingsOpen() || this.hero.lanternCooldown > 0) return false;
+          this.doLanternPulse();
+          return this.hero.lanternCooldown > 0;
         });
       }
       return this.realm.onInteract(this.hero);
