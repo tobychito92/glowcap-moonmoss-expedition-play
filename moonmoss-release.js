@@ -8414,7 +8414,12 @@ var ChapterRealmEngine = class {
     } else if (this.currentZone.mechanic === "ch3_cloud_stacks") {
       if (triggeredId === "bind_1") this.setBridgeActive("book_bridge_1", true);
       if (triggeredId === "bind_2") this.setBridgeActive("book_bridge_2", true);
-      this.cb.onToast("\u6D3B\u66F8\u88DD\u8A02\u5B8C\u6210\uFF0C\u6D6E\u96F2\u758A\u9053\u5DF2\u929C\u63A5\uFF01", 2);
+      const firstSpanNote = triggeredId === "bind_1" && this.currentZone.id === "3B" && !this.zoneCompleted && !this.relicClaimed &&
+        this.nodes.some(n => n.id === "bind_1" && n.kind === "relay" && n.active && n.state === 1) &&
+        this.nodes.some(n => n.id === "bind_2" && n.kind === "relay" && n.active && n.state === 0);
+      const note = "\u6D3B\u66F8\u88DD\u8A02\u5B8C\u6210\uFF0C\u6D6E\u96F2\u758A\u9053\u5DF2\u929C\u63A5\uFF01";
+      if (firstSpanNote) this.cb.onToast(note, 2, "moonmoss-3b-first-span-note");
+      else this.cb.onToast(note, 2);
     } else if (this.currentZone.mechanic === "ch8_mycelium_heart") {
       const mw = this.nodes.find((n) => n.id === "myc_w")?.state ?? 0;
       const me = this.nodes.find((n) => n.id === "myc_e")?.state ?? 0;
@@ -11773,6 +11778,11 @@ var GameUI = class {
       <style id="moonmoss-atlas-modal-touch-css">
         #touch-controls.moonmoss-atlas-covered { z-index: 9; }
       </style>
+      <style id="moonmoss-3b-first-span-note-css">
+        @media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
+          #toast-banner.moonmoss-3b-first-span-note.visible { display: none; }
+        }
+      </style>
       <style id="moonmoss-2c-narrow-toast-css">
         @media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
           #hud.moonmoss-2c-narrow-toast .hud-top {
@@ -12596,11 +12606,13 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
+    this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
   }
-  showCustomToast(text, duration = 2.6) {
+  showCustomToast(text, duration = 2.6, presentation) {
+    this.toastEl.classList.toggle("moonmoss-3b-first-span-note", presentation === "moonmoss-3b-first-span-note");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -12657,7 +12669,7 @@ var GameUI = class {
     if (this.toastTimer > 0) {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
-        this.toastEl.classList.remove("visible");
+        this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
       }
     }
     if (opts.realmZoneTitle) {
@@ -12665,7 +12677,13 @@ var GameUI = class {
       if (this.zonePillTitleEl.textContent !== opts.realmZoneTitle) {
         this.zonePillTitleEl.textContent = opts.realmZoneTitle;
       }
-      const sub = opts.realmZoneSub ?? "";
+      let sub = opts.realmZoneSub ?? "";
+      if (opts.realm3BFirstSpanCue && this.toastTimer > 0 && this.toastEl.classList.contains("moonmoss-3b-first-span-note") &&
+          window.matchMedia?.("(max-width: 700px) and (max-height: 520px) and (orientation: landscape)")?.matches) {
+        const en = this.lang === "en";
+        const nextShelf = en ? "Find shelf II" : "尋找書架 II";
+        if (sub === nextShelf || sub.startsWith(nextShelf + " · ")) sub = (en ? "Bridge open" : "橋已開") + " · " + sub;
+      }
       if (this.zonePillSubEl.textContent !== sub) {
         this.zonePillSubEl.textContent = sub;
       }
@@ -14636,7 +14654,7 @@ var GlowcapGame = class {
       this.world.dirLight,
       this.world.fog,
       {
-        onToast: (textZh, dur) => this.ui.showCustomToast(textZh, dur),
+        onToast: (textZh, dur, presentation) => this.ui.showCustomToast(textZh, dur, presentation),
         onScore: (delta) => {
           this.score += delta;
         },
@@ -15417,6 +15435,7 @@ var GlowcapGame = class {
           customContextPrompt: status.contextPromptZh,
           realmZoneTitle: `${status.titleZh} \xB7 ${status.zoneNameZh}`,
           realmZoneSub: status.mechanicHudZh,
+          realm3BFirstSpanCue: status.zoneId === "3B",
           realmDockPortrait: status.zoneId === "2C" || (status.zoneId === "3B" && !status.completed) || status.zoneId === "4A" || status.zoneId === "4B" || status.zoneId === "4C" || status.zoneId === "5A" || status.zoneId === "5B" || status.zoneId === "5C" || status.zoneId === "6A" || status.zoneId === "6B" || status.zoneId === "6C" || status.zoneId === "7A" || status.zoneId === "7C" || status.zoneId === "8A" || status.zoneId === "9A" || status.zoneId === "9C" || status.zoneId === "10C" || status.zoneId === "12A" || status.zoneId === "11A",
           realmWinchLandscapeCap: status.zoneId === "4A" || status.zoneId === "4B" || status.zoneId === "4C" || status.zoneId === "5A" || status.zoneId === "5B" || status.zoneId === "5C" || status.zoneId === "6A" || status.zoneId === "6B" || status.zoneId === "6C" || status.zoneId === "7A" || status.zoneId === "7C" || status.zoneId === "8A" || status.zoneId === "9A" || status.zoneId === "9C" || status.zoneId === "10C" || status.zoneId === "11A",
           realmTideglassCompact: status.zoneId === "6C"
