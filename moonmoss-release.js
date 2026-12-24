@@ -7354,12 +7354,30 @@ var ChapterRealmEngine = class {
     return en ? "Close: prep \u00B7 Lantern: clock" : "\u8FD1\u8EAB\u6E96\u5099 \u00B7 \u63D0\u71C8\u8D77\u8A08";
   }
 
+  moonwaterSkitterCounter(hero) {
+    if (!this.active || this.currentZone?.id !== "2A" || this.currentZone.mechanic !== "ch2_moonwater_relays" ||
+        this.zoneCompleted || this.relicClaimed || this.heroJumpArc || hero.hp <= 0 || hero.pos.y !== 0) return null;
+    const { x, z } = hero.pos;
+    const skitter = this.enemies.find(e => e.id === "reed_skitter" && e.alive && !e.shielded &&
+      e.windup > 0 && e.luredTimer <= 0 && e.telegraphRing?.material.opacity > 0 &&
+      Math.hypot(x - e.pos.x, z - e.pos.z) < 7.2);
+    return skitter && this.canStandAt(x, z) ? skitter : null;
+  }
+
   onLanternPulse(hero, spentCharge = false, preparedBloom = null) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
     const range = 7.2;
     let handled = spentCharge && (this.tryLightFireflyMud(hero) || this.tryDewmirrorPadReplay(hero));
+    const skitter = spentCharge && this.currentZone.id === "2A" && this.moonwaterSkitterCounter(hero);
+    if (skitter) {
+      skitter.windup = 0;
+      skitter.attackCd = 1.7; // Original Chapter 2 lunge recovery: 1.75 - 2 * 0.025.
+      skitter.telegraphRing.material.opacity = 0;
+      skitter.telegraphRing.scale.setScalar(1);
+      handled = true;
+    }
     const paperChimes = this.currentZone.mechanic === "ch7_paper_chime_tower";
     const paperBell = paperChimes && spentCharge ? this.closestPaperBell(px, pz, range) : undefined;
     for (const n of this.nodes) {
@@ -9334,6 +9352,11 @@ var ChapterRealmEngine = class {
     return null;
   }
 
+  moonwaterSkitterHint(hero, lang) {
+    if (this.resonanceTimer > 0 || hero.lanternCooldown > 0 || !this.moonwaterSkitterCounter(hero)) return null;
+    return lang === "en" ? "Lantern can interrupt" : "提燈可打斷蓄力";
+  }
+
   getStatus(hero, lang = "zh") {
     if (!this.active || !this.currentChapter || !this.currentZone) return null;
     let contextPromptZh = null;
@@ -9561,7 +9584,8 @@ var ChapterRealmEngine = class {
         ? (lang === "en" ? "Bridges secured" : "\u7D19\u6A4B\u5DF2\u56FA\u5B9A")
         : foldstarHeld ? (lang === "en" ? "Bridge held" : "\u8173\u4E0B\u7D19\u6A4B\u4FDD\u6301\u5C55\u958B") : null)
       : null;
-    const baseSub = seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
+    const moonwaterSkitterHint = this.currentZone.id === "2A" ? this.moonwaterSkitterHint(hero, lang) : null;
+    const baseSub = moonwaterSkitterHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
     const guardTag = !this.zoneCompleted && totalGuards > 0 ? ` \xB7 \u5B88\u885B ${totalGuards - aliveGuards.length}/${totalGuards}` : "";
     return {
       zoneId: this.currentZone.id,
@@ -14901,7 +14925,7 @@ var GlowcapGame = class {
     if (!this.hero.triggerLanternPulse(this.audio, this.particles)) return;
     this.ui.notifyAction("lantern");
     if (this.activeZoneId !== "1") {
-      if (this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "11A") this.realm.onLanternPulse(this.hero, true);
+      if (this.activeZoneId === "2A" || this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "11A") this.realm.onLanternPulse(this.hero, true);
       else this.realm.onLanternPulse(this.hero);
       return;
     }
