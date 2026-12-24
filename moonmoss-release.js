@@ -11562,6 +11562,9 @@ var GameUI = class {
         #moonmoss-reset-dialog::backdrop { background: rgba(8, 18, 26, 0.55); }
         #moonmoss-reset-accept[hidden] { display: none; }
       </style>
+      <style id="moonmoss-atlas-modal-touch-css">
+        #touch-controls.moonmoss-atlas-covered { z-index: 9; }
+      </style>
       <style id="moonmoss-2c-narrow-toast-css">
         @media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
           #hud.moonmoss-2c-narrow-toast .hud-top {
@@ -12330,10 +12333,14 @@ var GameUI = class {
     this.atlasOpen = true;
     this.renderAtlasGrid();
     this.atlasEl.classList.add("visible");
+    this.touchRoot.classList.add("moonmoss-atlas-covered");
+    this.touchRoot.inert = true;
   }
   closeAtlas() {
     this.atlasOpen = false;
     this.atlasEl.classList.remove("visible");
+    this.touchRoot.classList.remove("moonmoss-atlas-covered");
+    this.touchRoot.inert = false;
   }
   isAtlasOpen() {
     return this.atlasOpen;
@@ -15090,7 +15097,7 @@ var GlowcapGame = class {
       this.particles.update(dt, this.elapsed, 0, 5);
       return;
     }
-    if (this.screen !== "playing") {
+    if (this.screen !== "playing" || this.ui.isAtlasOpen()) {
       if (this.activeZoneId === "1") {
         this.world.update(dt, this.elapsed, this.hero.pos.x, this.hero.pos.z, this.save.victory);
       }
