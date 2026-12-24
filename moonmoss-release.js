@@ -11562,6 +11562,25 @@ var GameUI = class {
         #moonmoss-reset-dialog::backdrop { background: rgba(8, 18, 26, 0.55); }
         #moonmoss-reset-accept[hidden] { display: none; }
       </style>
+      <style id="moonmoss-2c-narrow-toast-css">
+        @media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
+          #hud.moonmoss-2c-narrow-toast .hud-top {
+            position: relative;
+          }
+          #hud.moonmoss-2c-narrow-toast #toast-banner {
+            --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
+            position: absolute;
+            inset-inline: 0;
+            margin-inline: auto;
+            top: calc(100% + 7px);
+            width: max-content;
+            box-sizing: border-box;
+            max-width: min(100%, 42rem, calc(100vw - var(--moonmoss-toast-safe) - var(--moonmoss-toast-safe)));
+            white-space: normal;
+            overflow-wrap: anywhere;
+          }
+        }
+      </style>
       <style id="moonmoss-dock-portrait-css">
         @media (max-width: 520px) and (orientation: portrait) {
           #hud.moonmoss-dock-portrait .hud-top {
@@ -12280,7 +12299,8 @@ var GameUI = class {
     this.potionBadgeEl.setAttribute("aria-label", potionLabel);
     this.potionBadgeEl.setAttribute("title", potionLabel);
   }
-  setScreen(screen) {
+  setScreen(screen, narrow2CToast = false) {
+    this.hudEl.classList.toggle("moonmoss-2c-narrow-toast", narrow2CToast === true);
     if (screen === "playing") {
       this.closeSettings();
       this.closeAtlas();
@@ -14646,7 +14666,7 @@ var GlowcapGame = class {
   setScreen(s) {
     if (s !== "playing" && this.activeZoneId === "6B") this.realm?.clearLilyworkBrace();
     this.screen = s;
-    this.ui.setScreen(s);
+    this.ui.setScreen(s, this.activeZoneId === "2C");
     this.updatePublicState();
   }
   closeDialogue() {
