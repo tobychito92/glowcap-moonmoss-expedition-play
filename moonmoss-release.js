@@ -8315,21 +8315,20 @@ var ChapterRealmEngine = class {
       if (this.resonanceTimer <= 0 && !this.zoneCompleted) {
         this.resonanceTimer = 24;
       }
-      if (triggeredId === "relay_w") {
-        this.setBridgeActive("bridge_west", true);
+      if (triggeredId === "relay_w") this.setBridgeActive("bridge_west", true);
+      const relayIds = ["relay_w", "relay_mid", "relay_e"];
+      const allLit = relayIds.includes(triggeredId) && relayIds.every((id) =>
+        this.nodes.some((n) => n.active && n.kind === "relay" && n.id === id && n.state === 1));
+      if (allLit && !this.mechanicReady && !this.zoneCompleted) {
+        this.resonanceTimer = 0;
+        this.setBridgeActive("bridge_east", true);
+        this.cb.onToast("\u4E09\u5EA7\u6708\u6C34\u4E2D\u7E7C\u5668\u9023\u9396\u5171\u9CF4\u5B8C\u6210\uFF01\u901A\u5F80\u77AD\u671B\u5CB8\u7684\u677F\u6A4B\u5347\u8D77\uFF01", 2.6);
+      } else if (triggeredId === "relay_w") {
         this.cb.onToast("\u897F\u5074\u4E2D\u7E7C\u5668\u555F\u52D5\uFF0124 \u79D2\u5167\u9023\u901A\u4E2D\u5CF6\u8207\u6771\u5074\u4E2D\u7E7C\u5668\uFF01", 2.4);
       } else if (triggeredId === "relay_mid") {
         this.cb.onToast("\u4E2D\u5CF6\u4E2D\u7E7C\u5668\u5171\u9CF4\uFF01\u5FEB\u885D\u5411\u6771\u5074\u4E2D\u7E7C\u5668\uFF01", 2);
       } else if (triggeredId === "relay_e") {
-        const w = this.nodes.find((n) => n.id === "relay_w")?.state ?? 0;
-        const m = this.nodes.find((n) => n.id === "relay_mid")?.state ?? 0;
-        if (w && m) {
-          this.resonanceTimer = 0;
-          this.setBridgeActive("bridge_east", true);
-          this.cb.onToast("\u4E09\u5EA7\u6708\u6C34\u4E2D\u7E7C\u5668\u9023\u9396\u5171\u9CF4\u5B8C\u6210\uFF01\u901A\u5F80\u77AD\u671B\u5CB8\u7684\u677F\u6A4B\u5347\u8D77\uFF01", 2.6);
-        } else {
-          this.cb.onToast("\u6771\u5074\u4E2D\u7E7C\u5668\u5DF2\u4EAE\u8D77\uFF01\u8ACB\u88DC\u9F4A\u5176\u9918\u4E2D\u7E7C\u5668\uFF01", 2);
-        }
+        this.cb.onToast("\u6771\u5074\u4E2D\u7E7C\u5668\u5DF2\u4EAE\u8D77\uFF01\u8ACB\u88DC\u9F4A\u5176\u9918\u4E2D\u7E7C\u5668\uFF01", 2);
       }
     } else if (this.currentZone.mechanic === "ch23_velvetwing_vale") {
       const oldLit = ["vw_1", "vw_2", "vw_3"].every((id) => (this.nodes.find((n) => n.id === id)?.state ?? 0) === 1);
@@ -9624,7 +9623,10 @@ var ChapterRealmEngine = class {
         ? held ? (en ? "Gust · Braced" : "強風 · 已站穩") : (en ? "Gust · Seek cover" : "強風 · 避入掩體")
         : held ? (en ? "Braced for next gust" : "已準備抗風") : (en ? "Calm · Cross" : "風平 · 可通行");
     }
-    const baseSub = moonwaterSkitterHint ?? archiveWindHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
+    const moonwaterBridgeHint = this.currentZone.id === "2A" && this.currentZone.mechanic === "ch2_moonwater_relays" &&
+      !this.zoneCompleted && !this.relicClaimed && this.mechanicReady && this.bridgeMeshes.get("bridge_east")?.visible
+      ? (lang === "en" ? "East bridge raised" : "東橋已升起") : null;
+    const baseSub = moonwaterSkitterHint ?? moonwaterBridgeHint ?? archiveWindHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? this.dewmirrorReplayHint(hero, lang) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || this.currentZone.hintZh);
     const guardTag = !this.zoneCompleted && totalGuards > 0 ? ` \xB7 \u5B88\u885B ${totalGuards - aliveGuards.length}/${totalGuards}` : "";
     return {
       zoneId: this.currentZone.id,
