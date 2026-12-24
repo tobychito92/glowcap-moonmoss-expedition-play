@@ -4734,6 +4734,7 @@ var ChapterRealmEngine = class {
   windActive = false;
   windTimer = 0;
   archiveFootBraceCycle = null;
+  archiveFirstShelf = null;
   heatSafe = true;
   zoneCompleted = false;
   relicClaimed = false;
@@ -4827,6 +4828,7 @@ var ChapterRealmEngine = class {
     this.winchBracedForCrossing = false;
     this.fireflyEarlyMud = false;
     this.archiveFootBraceCycle = null;
+    this.archiveFirstShelf = null;
     this.lilyworkBrace = null;
     this.dynamicMeshes = [];
     this.beams = [];
@@ -5674,6 +5676,7 @@ var ChapterRealmEngine = class {
           const shelf = createStorybookBookshelf(3.4, 3.2, 1.2, this.textures);
           shelf.position.set(bx, 0, bz);
           this.root.add(shelf);
+          if (bx === -5 && bz === -5) this.archiveFirstShelf = shelf;
           const safeRing = new THREE4.Mesh(
             new THREE4.RingGeometry(1.55, 1.92, 24),
             new THREE4.MeshBasicMaterial({
@@ -7079,6 +7082,55 @@ var ChapterRealmEngine = class {
           };
       }
 
+  archiveFirstShelfMove(x, z, tx, tz, footY) {
+    const shelf = this.archiveFirstShelf;
+    if (!shelf?.isGroup || !shelf.visible || shelf.parent !== this.root ||
+        shelf.position.x !== -5 || shelf.position.y !== 0 || shelf.position.z !== -5 ||
+        shelf.rotation.x !== 0 || shelf.rotation.y !== 0 || shelf.rotation.z !== 0 ||
+        shelf.scale.x !== 1 || shelf.scale.y !== 1 || shelf.scale.z !== 1) return null;
+    // The existing wooden back sets width/height; the two body side panels set depth.
+    // The roof overhang and glowing shelter marker are not solid geometry.
+    const [back, left, right] = shelf.children;
+    const b = back?.geometry?.parameters, l = left?.geometry?.parameters, r = right?.geometry?.parameters;
+    if (back?.geometry?.type !== "BoxGeometry" || left?.geometry?.type !== "BoxGeometry" ||
+        right?.geometry?.type !== "BoxGeometry" || !back.visible || !left.visible || !right.visible ||
+        b.width !== 3.4 || b.height !== 3.2 || back.position.y !== b.height * .5 ||
+        l.depth !== 1.2 || r.depth !== l.depth || footY >= b.height) return null;
+    const w = { x: shelf.position.x, z: shelf.position.z, hw: b.width * .5, hd: l.depth * .5, c: 1, s: 0 };
+    if (Math.max(x, tx) < w.x - w.hw - .26 || Math.min(x, tx) > w.x + w.hw + .26 ||
+        Math.max(z, tz) < w.z - w.hd - .26 || Math.min(z, tz) > w.z + w.hd + .26) return null;
+    // Match the original dry-floor fallback order before constraining this one shelf.
+    if (!this.canStandAt(tx, tz)) {
+      if (this.canStandAt(tx, z)) tz = z;
+      else if (this.canStandAt(x, tz)) tx = x;
+      else {
+        tx = (x + tx) * .5;
+        tz = (z + tz) * .5;
+        if (!this.canStandAt(tx, tz)) return null;
+      }
+    }
+    if (!this.rotundaSweepWall(w, x, z, tx, tz)) return null;
+    const dx = tx - x, dz = tz - z;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 15; i++) {
+      const t = (lo + hi) * .5;
+      if (this.rotundaSweepWall(w, x, z, x + dx * t, z + dz * t)) hi = t;
+      else lo = t;
+    }
+    const sx = x + dx * lo, sz = z + dz * lo;
+    if (!this.canStandAt(sx, sz)) return { x, z };
+    const nx = sx - Math.max(w.x - w.hw, Math.min(w.x + w.hw, sx));
+    const nz = sz - Math.max(w.z - w.hd, Math.min(w.z + w.hd, sz));
+    const len = Math.hypot(nx, nz);
+    if (len > 1e-8) {
+      const ux = nx / len, uz = nz / len;
+      const inward = Math.min(0, (tx - sx) * ux + (tz - sz) * uz);
+      const fx = tx - inward * ux, fz = tz - inward * uz;
+      if (inward < 0 && this.canStandAt(fx, fz) && !this.rotundaSweepWall(w, sx, sz, fx, fz)) return { x: fx, z: fz };
+    }
+    return { x: sx, z: sz };
+  }
+
   resolvePlayerPosition(x, z, wallFootY) {
     if (this.heroJumpArc) {
       const a = this.heroJumpArc;
@@ -7097,6 +7149,14 @@ var ChapterRealmEngine = class {
     }
     const cx = THREE4.MathUtils.clamp(x, -26, 26);
     const cz = THREE4.MathUtils.clamp(z, -48, 18);
+    if (this.currentZone?.id === "3A" && this.currentZone.mechanic === "ch3_sky_archive" && this.archiveFirstShelf?.isGroup && Number.isFinite(wallFootY) &&
+        this.canStandAt(this.lastSafePos.x, this.lastSafePos.z)) {
+      const resolved = this.archiveFirstShelfMove(this.lastSafePos.x, this.lastSafePos.z, cx, cz, wallFootY);
+      if (resolved) {
+        this.lastSafePos.set(resolved.x, 0, resolved.z);
+        return resolved;
+      }
+    }
     if (this.currentZone?.id === "15C" && this.currentZone.mechanic === "ch15_moonwhorl_rotunda" &&
         typeof wallFootY === "number" && Number.isFinite(wallFootY) && this.canStandAt(this.lastSafePos.x, this.lastSafePos.z)) {
       const resolved = this.rotundaPlayerMove(this.lastSafePos.x, this.lastSafePos.z, cx, cz, wallFootY);
@@ -8922,7 +8982,8 @@ var ChapterRealmEngine = class {
         if (h.kind === "wind") {
           const sheltered = this.ride && this.ride.riding && this.ride.braked || Math.abs(hero.pos.z - -5) < 1.8 && Math.abs(hero.pos.x - -5) < 2.2 || Math.abs(hero.pos.z - -13) < 1.8 && Math.abs(hero.pos.x - 5) < 2.2 || Math.abs(hero.pos.z - -21) < 1.8 && Math.abs(hero.pos.x - -5) < 2.2;
           if (!sheltered && !(this.ride && this.ride.riding) && (this.currentZone.id !== "3A" || !this.archiveFootBraceHeld(hero))) {
-            const pushed = this.resolvePlayerPosition(hero.pos.x + (h.pushX || 4.5) * dt, hero.pos.z);
+            const pushed = this.resolvePlayerPosition(hero.pos.x + (h.pushX || 4.5) * dt, hero.pos.z,
+              this.currentZone.id === "3A" ? hero.pos.y : undefined);
             hero.pos.x = pushed.x;
             hero.pos.z = pushed.z;
             hero.group.position.copy(hero.pos);
@@ -15301,7 +15362,7 @@ var GlowcapGame = class {
         (x, z) => this.realm.resolvePlayerPosition(
           resinWalk ? this.hero.pos.x + (x - this.hero.pos.x) * 0.72 : x,
           resinWalk ? this.hero.pos.z + (z - this.hero.pos.z) * 0.72 : z,
-          this.activeZoneId === "15C" ? this.hero.pos.y : undefined
+          this.activeZoneId === "15C" || this.activeZoneId === "3A" ? this.hero.pos.y : undefined
         )
       );
       const hushTravel = hushlight ? Math.hypot(this.hero.pos.x - hushX, this.hero.pos.z - hushZ) : 0;
