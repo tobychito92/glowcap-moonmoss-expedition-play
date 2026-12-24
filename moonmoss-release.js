@@ -7593,7 +7593,7 @@ var ChapterRealmEngine = class {
     this.archiveFootBraceCycle = null;
   }
 
-  onInteract(hero, chargedPulse, archiveBraceAllowed = false) {
+  onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
@@ -7652,6 +7652,15 @@ var ChapterRealmEngine = class {
       }
     }
     if (!best) {
+      const rack = forgeInput?.fresh ? this.forgeReturnRack(hero) : null;
+      if (rack) {
+        this.carryingItem = null;
+        rack.active = true;
+        rack.mesh.visible = true;
+        const mark = this.forgeIngotMark(rack);
+        this.cb.onToast(forgeInput.lang === "en" ? "Ingot " + mark + " returned" : "原坯 " + mark + " 已放回", 1.8);
+        return true;
+      }
       if (!archiveBraceAllowed || !this.archiveFootBraceEligible(hero)) return false;
       this.archiveFootBraceCycle = Math.floor(this.elapsed / 6);
       return true;
@@ -7718,6 +7727,8 @@ var ChapterRealmEngine = class {
         this.cb.onToast("\u624B\u4E2D\u5DF2\u651C\u5E36\u7269\u54C1\uFF0C\u5148\u9001\u81F3\u76EE\u6A19\u8655\uFF01", 1.8);
         return true;
       }
+      // Holding F after the new return must not immediately re-pick an ingot.
+      if (forgeInput?.fresh === false && this.forgeIngotMark(best)) return true;
       this.carryingItem = best.id;
       best.active = false;
       best.mesh.visible = false;
@@ -9232,6 +9243,27 @@ var ChapterRealmEngine = class {
     return this.mechanicReady || this.zoneCompleted ? null : en ? "Use middle bridge" : "\u53EF\u8D70\u4E2D\u6A4B\u907F\u71B1";
   }
 
+  forgeIngotMark(node) {
+    if (this.currentZone?.id !== "4B" || this.currentZone.mechanic !== "ch4_amber_forge" ||
+        node?.kind !== "pickup" || node.z !== -1.5) return null;
+    if (node.id === "ingot_src" && node.x === -7.2) return "I";
+    if (node.id === "ingot_src_2" && node.x === 7.2) return "II";
+    return null;
+  }
+
+  forgeReturnRack(hero) {
+    if (!this.active || this.currentZone?.id !== "4B" || this.currentZone.mechanic !== "ch4_amber_forge" ||
+        this.zoneCompleted || this.relicClaimed || this.mechanicReady || (this.deliveredCount !== 0 && this.deliveredCount !== 1) ||
+        (this.carryingItem !== "ingot_src" && this.carryingItem !== "ingot_src_2") ||
+        !(hero.hp > 0) || hero.pos.y !== 0 || this.heroJumpArc || this.ride?.riding) return null;
+    const racks = this.nodes.filter(n => n.id === this.carryingItem);
+    const rack = racks.length === 1 ? racks[0] : null;
+    const { x, z } = hero.pos;
+    return this.forgeIngotMark(rack) && rack.state === 0 && rack.active === false &&
+      rack.mesh?.visible === false && rack.mesh.parent === this.root &&
+      Math.hypot(x - rack.x, z - rack.z) < 3.2 && this.canStandAt(x, z) ? rack : null;
+  }
+
   seamvineOrchardGuide(hero, lang) {
     const { x, y, z } = hero.pos;
     if (hero.hp <= 0 || y !== 0 || this.heroJumpArc || !Number.isFinite(x) ||
@@ -9426,6 +9458,7 @@ var ChapterRealmEngine = class {
       }
     } else {
       let bestDist = 3.2;
+      let hasOriginalTarget = false;
       for (const n of this.nodes) {
         if (!n.active) continue;
         const ice = springflow ? this.springflowIceMark(n) : null;
@@ -9440,6 +9473,7 @@ var ChapterRealmEngine = class {
         }
         if (d < Math.max(bestDist, n.radius)) {
           bestDist = d;
+          hasOriginalTarget = true;
           contextPromptZh = this.currentZone.mechanic === "ch4_duskroot_heart" && n.kind === "lure"
             ? null
             : n.labelZh;
@@ -9479,6 +9513,10 @@ var ChapterRealmEngine = class {
           if (westWinch) westDockSelected = n.id === "dock_near";
           if (cloudStacks) cloudClose = n.id === "bind_1" || n.id === "bind_2" ? n : null;
         }
+      }
+      if (this.currentZone.id === "4B" && !hasOriginalTarget) {
+        const rack = this.forgeReturnRack(hero);
+        if (rack) contextPromptZh = (lang === "en" ? "Return ingot " : "放回原坯 ") + this.forgeIngotMark(rack);
       }
     }
     const aliveGuards = this.enemies.filter((e) => e.alive && !e.optional);
@@ -15065,6 +15103,10 @@ var GlowcapGame = class {
           this.doLanternPulse();
           return this.hero.lanternCooldown > 0;
         });
+      }
+      if (this.activeZoneId === "4B") {
+        const fresh = newPress && this.screen === "playing" && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
+        return this.realm.onInteract(this.hero, undefined, false, { fresh, lang: this.save.lang });
       }
       return this.realm.onInteract(this.hero);
     }
