@@ -7466,6 +7466,11 @@ var ChapterRealmEngine = class {
         handled = true;
         this.triggerSluice(n);
       } else if (n.kind === "hinge") {
+        // In 12C the Lantern deploys; nearby interaction remains the deliberate toggle.
+        if (n.state === 1 && this.currentZone.id === "12C" &&
+            this.currentZone.mechanic === "ch12_foldleaf_skybridge" &&
+            ((n.id === "fhinge_1" && n.meta?.bridgeId === "foldleaf_1") ||
+             (n.id === "fhinge_2" && n.meta?.bridgeId === "foldleaf_2"))) continue;
         handled = true;
         this.triggerHinge(n, hero);
       } else if (n.kind === "chime") {
