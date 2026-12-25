@@ -8932,7 +8932,10 @@ var ChapterRealmEngine = class {
       this.lastSteppedChimeId = steppedId;
     } else if (this.currentZone.mechanic === "ch21_crystal_underpool" && hero.dashTimer > 0 && !this.heroJumpArc) {
       const slit = this.nodes.find((n) => n.id === "slit_dash_1" && n.active);
-      if (slit && Math.hypot(hero.pos.x - slit.x, hero.pos.z - slit.z) < 2.6) {
+      // Let side dodges and retreats stay on the current bank. F is still a deliberate crossing.
+      const across = this.currentZone.id !== "21A" ||
+        (hero.dashDir.z < 0 && -hero.dashDir.z + 1e-9 >= Math.abs(hero.dashDir.x));
+      if (slit && across && Math.hypot(hero.pos.x - slit.x, hero.pos.z - slit.z) < 2.6) {
         this.triggerJumpPad(slit, hero);
       }
     } else if (this.currentZone.mechanic === "ch23_lumenwild_grove" && hero.dashTimer > 0) {
