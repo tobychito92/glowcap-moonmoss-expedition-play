@@ -12316,6 +12316,18 @@ var GameUI = class {
       return btn;
     };
     this.touchAttackBtn = wireTouchBtn("tbtn-attack", () => this.cb.onTouchAttack());
+    const swordButton = this.touchAttackBtn;
+    swordButton.addEventListener("keydown", (e) => {
+      if (e.isTrusted && e.key === "Enter" && e.repeat) e.preventDefault();
+    });
+    swordButton.addEventListener("click", (e) => {
+      // Pointer presses already attack immediately. Only the focused native keyboard click belongs here.
+      if (!e.isTrusted || e.detail !== 0 || e.pointerType || (e.pointerId !== undefined && e.pointerId !== -1) ||
+          document.activeElement !== swordButton || swordButton.disabled ||
+          !this.touchRoot.classList.contains("visible") || this.touchRoot.inert ||
+          this.isAtlasOpen() || this.isSettingsOpen() || this.isDialogueVisible() || this.isNewGameGateOpen()) return;
+      this.cb.onTouchAttack();
+    });
     this.touchDashBtn = wireTouchBtn("tbtn-dash", () => this.cb.onTouchDash());
     this.touchLanternBtn = wireTouchBtn("tbtn-lantern", () => this.cb.onTouchLantern());
     this.touchDashRingEl = document.getElementById("tbtn-dash-ring");
