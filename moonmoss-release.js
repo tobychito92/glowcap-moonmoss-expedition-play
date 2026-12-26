@@ -7591,6 +7591,33 @@ var ChapterRealmEngine = class {
     return delivered + (en ? " \xB7 Load " : " \xB7 \u8F09\u8CA8 ") + (this.marketSecondItem ? "2/2" : "1/2");
   }
 
+  marketSouthIngress(hero, targetX, targetZ) {
+    if (this.zoneCompleted || this.relicClaimed || this.mechanicReady || this.deliveredCount !== 0 ||
+        this.carryingItem || this.marketSecondItem || this.requiredCount !== 3 || targetX !== -11.8 || targetZ !== -13.2 ||
+        !this.enemies.some(e => e.id === "market_pest" && e.alive) ||
+        !this.enemies.some(e => e.id === "market_pest_2" && e.alive)) return;
+    const { x, y, z } = hero.pos, ax = Math.abs(x);
+    if (hero.hp <= 0 || y !== 0 || this.heroJumpArc || !Number.isFinite(x) || !Number.isFinite(z) ||
+        z <= -9.55 || z > 11.115 || ax >= 6.2 || (z >= -8.685 && ax > 5.32) || !this.canStandAt(x, z)) return;
+    const unclaimed = (id, px, pz) => this.nodes.some(n => n.active && n.kind === "pickup" && n.id === id && n.x === px && n.z === pz);
+    if (!unclaimed("mat_pollen", -11.8, -13.2) || !unclaimed("mat_berry", 11.8, -13.2) ||
+        !unclaimed("mat_honey", 0, -3.5)) return;
+    const deck = (x1, x2, z1, z2) => this.walkRects.some(r =>
+      r.active && r.minX === x1 && r.maxX === x2 && r.minZ === z1 && r.maxZ === z2);
+    if (!deck(-5.5, 5.5, 3.7, 11.3) || !deck(-5.5, 5.5, -29.5, 4.5) ||
+        !deck(-15.5, 15.5, -18, -8.5)) return;
+    // Keep the original Honey action voluntary; the neutral approach leads onto the real market row.
+    if (z >= -8.685) return { x: 0, z: -10.25 };
+    const smooth = t => {
+      t = Math.min(1, Math.max(0, t));
+      return t * t * (3 - 2 * t);
+    };
+    // Both bearings are on the authored row inside this small shared shoulder.
+    const along = smooth((-8.685 - z) / .865);
+    const across = smooth((ax - 5.32) / .88);
+    const towardOriginal = 1 - (1 - along) * (1 - across);
+    return { x: targetX * towardOriginal, z: -10.25 + (targetZ + 10.25) * towardOriginal };
+  }
   canFocusTideglassPrism(hero, prism) {
     return this.currentZone?.mechanic === "ch6_tideglass_reliquary" &&
       !this.zoneCompleted && prism.active && prism.kind === "prism" && prism.id === "tide_prism" &&
@@ -9670,6 +9697,13 @@ var ChapterRealmEngine = class {
       if (exit) {
         targetX = exit.x;
         targetZ = exit.z;
+      }
+    }
+    if (this.currentZone.id === "5A" && this.currentZone.mechanic === "ch5_pollenmarket") {
+      const ingress = this.marketSouthIngress(hero, targetX, targetZ);
+      if (ingress) {
+        targetX = ingress.x;
+        targetZ = ingress.z;
       }
     }
     const spanSecond = this.cloudStacksSpanPhase();
