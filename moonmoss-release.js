@@ -14982,6 +14982,14 @@ var GlowcapGame = class {
         if (e.repeat) e.preventDefault();
         return;
       }
+      if (activatingButton && e.isTrusted && this.screen === "title" &&
+          e.target instanceof HTMLButtonElement && e.target.id === "btn-title-atlas" &&
+          document.activeElement === e.target && !e.target.disabled &&
+          e.target.getClientRects().length > 0 && !this.ui.isSettingsOpen()) {
+        // Focused Atlas uses its native click, not the title's default Start/Continue shortcut.
+        if (e.repeat || this.ui.isAtlasOpen()) e.preventDefault();
+        return;
+      }
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
         e.preventDefault();
       }
