@@ -15203,6 +15203,10 @@ var GlowcapGame = class {
           this.autosave();
           this.ui.showToast("shrineLit2", 3.2);
         }
+      } else if (s.id === 1 && s.lit && this.save.shrine1Lit &&
+          this.save.gear === "none" && !this.save.victory &&
+          !this.save.completedZones.includes("1") && Math.hypot(px - s.pos.x, pz - s.pos.z) < pulseRange) {
+        this.setScreen("gear");
       }
     }
     for (const e of this.enemies) {
