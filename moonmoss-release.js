@@ -4935,7 +4935,9 @@ var ChapterRealmEngine = class {
     this.carryVisual = new THREE4.Mesh(carryGeo, carryMat);
     this.carryVisual.visible = false;
     this.root.add(this.carryVisual);
-    this.cb.onToast(`${found.zone.nameZh} \xB7 ${found.zone.objectiveZh}`, 3.4);
+    const intro = `${found.zone.nameZh} \xB7 ${found.zone.objectiveZh}`;
+    if (found.zone.id === "8B") this.cb.onToast(intro, 3.4, "moonmoss-8b-entry-toast");
+    else this.cb.onToast(intro, 3.4);
     return true;
   }
   addBox(w, h, d, x, y, z, color, opts) {
@@ -11880,10 +11882,12 @@ var GameUI = class {
       </style>
       <style id="moonmoss-2c-narrow-toast-css">
         @media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
-          #hud.moonmoss-2c-narrow-toast .hud-top {
+          #hud.moonmoss-2c-narrow-toast .hud-top,
+          #hud.moonmoss-8b-entry-toast .hud-top {
             position: relative;
           }
-          #hud.moonmoss-2c-narrow-toast #toast-banner {
+          #hud.moonmoss-2c-narrow-toast #toast-banner,
+          #hud.moonmoss-8b-entry-toast #toast-banner.visible {
             --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
             position: absolute;
             inset-inline: 0;
@@ -12713,6 +12717,7 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
+    this.hudEl.classList.remove("moonmoss-8b-entry-toast");
     this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
@@ -12720,6 +12725,7 @@ var GameUI = class {
   }
   showCustomToast(text, duration = 2.6, presentation) {
     this.toastEl.classList.toggle("moonmoss-3b-first-span-note", presentation === "moonmoss-3b-first-span-note");
+    this.hudEl.classList.toggle("moonmoss-8b-entry-toast", presentation === "moonmoss-8b-entry-toast");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -12777,6 +12783,7 @@ var GameUI = class {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
         this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
+        this.hudEl.classList.remove("moonmoss-8b-entry-toast");
       }
     }
     if (opts.realmZoneTitle) {
