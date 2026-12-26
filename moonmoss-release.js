@@ -7959,6 +7959,22 @@ var ChapterRealmEngine = class {
     }
     return false;
   }
+  bouncecapFooting(hero) {
+    return this.active && this.currentZone?.id === "8B" && this.currentZone.mechanic === "ch8_bouncecap_hollow" &&
+      !this.heroJumpArc && !this.ride?.riding && hero.hp > 0 && hero.pos.y === 0 &&
+      hero.dashTimer <= 0 && hero.dashCooldown <= 0 && hero.attackTimer <= 0 && hero.attackCooldown <= 0 &&
+      this.canStandAt(hero.pos.x, hero.pos.z);
+  }
+  bouncecapWalkEntry(hero, from) {
+    if (!this.bouncecapFooting(hero) || !this.canStandAt(from.x, from.z)) return;
+    const { x, z } = hero.pos;
+    // Inside the original glowing top cylinder (radius .76), never on the outer decorative ring.
+    const core = .68;
+    const cap = this.nodes.find(n => n.active && n.mesh.visible && n.kind === "pad" && /^bounce_[123]$/.test(n.id) &&
+      Math.hypot(x - n.x, z - n.z) <= core && Math.hypot(from.x - n.x, from.z - n.z) > core &&
+      Number.isFinite(n.meta?.jumpX) && Number.isFinite(n.meta?.jumpZ) && this.canStandAt(n.meta.jumpX, n.meta.jumpZ));
+    if (cap) this.triggerJumpPad(cap, hero);
+  }
   triggerJumpPad(best, hero) {
     if (!this.currentZone || this.heroJumpArc || best.meta?.jumpZ === void 0) return;
     if (best.meta.requireTiny && this.heroScale > 0.7) {
@@ -15475,6 +15491,9 @@ var GlowcapGame = class {
       const hushZ = hushlight ? this.hero.pos.z : 0;
       const resinWalk = this.activeZoneId === "8A" && this.hero.dashTimer <= 0 &&
         this.hero.attackTimer <= 0 && this.realm.amberResinAt(this.hero);
+      // Observe only a real same-tick grounded footstep; never arm a loaded/landed/current overlap.
+      const bounceFrom = this.activeZoneId === "8B" && this.screen === "playing" && Math.hypot(mx, mz) > 0.05 &&
+        !this.ui.isSettingsOpen() && this.realm.bouncecapFooting(this.hero) ? { x: this.hero.pos.x, z: this.hero.pos.z } : null;
       this.hero.update(
         dt,
         this.elapsed,
@@ -15489,6 +15508,7 @@ var GlowcapGame = class {
           this.activeZoneId === "15C" || this.activeZoneId === "3A" ? this.hero.pos.y : undefined
         )
       );
+      const bounceTo = bounceFrom && this.realm.bouncecapFooting(this.hero) ? { x: this.hero.pos.x, z: this.hero.pos.z } : null;
       const hushTravel = hushlight ? Math.hypot(this.hero.pos.x - hushX, this.hero.pos.z - hushZ) : 0;
       this.hero.group.scale.setScalar(this.realm.heroScale);
       this.resolveMeleeHits();
@@ -15497,6 +15517,9 @@ var GlowcapGame = class {
           this.ui.isAtlasOpen() || this.ui.isDialogueVisible() || this.ui.isSettingsOpen());
       } else if (hushlight) this.realm.update(dt, this.hero, false, hushTravel);
       else this.realm.update(dt, this.hero);
+      // Leave the original arc clock and first moment intact; world relocations cannot cause a bounce.
+      if (bounceTo && this.screen === "playing" && !this.ui.isAtlasOpen() && !this.ui.isDialogueVisible() && !this.ui.isSettingsOpen() &&
+          this.hero.pos.x === bounceTo.x && this.hero.pos.z === bounceTo.z) this.realm.bouncecapWalkEntry(this.hero, bounceFrom);
       this.particles.update(dt, this.elapsed, this.hero.pos.x, this.hero.pos.z);
       const status = this.realm.getStatus(this.hero, this.save.lang);
       this.desiredCamPos.set(this.hero.pos.x * 0.86, 12.6, this.hero.pos.z + 11.4);
