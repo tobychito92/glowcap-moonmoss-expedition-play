@@ -6643,7 +6643,7 @@ var ChapterRealmEngine = class {
         for (let gx = -6; gx <= 6; gx += 3) {
           this.addBox(0.08, 0.04, 14, gx, 0.04, -11.5, 7274440, { opacity: 0.35 });
         }
-        this.addInteractiveNode("lumen_grid_1", "relay", 0, -5.5, 7274440, "\u5357\u5074\u661F\u9EDE\uFF08\u9700\u885D\u523A Shift/Space \u6ED1\u904E\u7E6A\u88FD\u87A2\u8DE1\uFF09", { shape: "pad", state: this.zoneCompleted ? 1 : 0 });
+        this.addInteractiveNode("lumen_grid_1", "relay", 0, -5.5, 7274440, "\u5357\u5074\u661F\u9EDE\uFF08\u9700\u885D\u523A Space \u6ED1\u904E\u7E6A\u88FD\u87A2\u8DE1\uFF09", { shape: "pad", state: this.zoneCompleted ? 1 : 0 });
         this.addInteractiveNode("lumen_grid_2", "relay", 5.8, -11.5, 16769146, "\u6771\u5074\u661F\u9EDE\uFF08\u885D\u523A\u6ED1\u904E\u4E32\u9023\u5149\u8DEF\uFF09", { shape: "pad", state: this.zoneCompleted ? 1 : 0 });
         this.addInteractiveNode("lumen_grid_3", "relay", 0, -17.5, 12745983, "\u5317\u5074\u661F\u9EDE\uFF08\u885D\u523A\u8CAB\u901A\u89E3\u9396\u6975\u5149\u6A4B\uFF09", { shape: "pad", state: this.zoneCompleted ? 1 : 0 });
         this.addInteractiveNode("comb_erase", "switch", -7.2, -11.5, 16769146, "\u68B3\u8449\u62B9\u9664\u9EDE\uFF08\u6309 F \u6E05\u9664\u7C89\u8DE1\u91CD\u7E6A\uFF09", { shape: "flower", state: 0 });
@@ -7465,7 +7465,7 @@ var ChapterRealmEngine = class {
             n.kind === "relay" && n.id === "lookout_beacon" && n.state === 0 &&
             (this.zoneCompleted || !this.dewdropBeaconReady(hero))) continue;
         if (this.currentZone.mechanic === "ch23_lumenwild_grove" && n.id.startsWith("lumen_grid_")) {
-          this.cb.onToast("\u5FC5\u9808\u885D\u523A (Shift / Space) \u6ED1\u904E\u661F\u9EDE\u7E6A\u88FD\u87A2\u8DE1\uFF01", 2);
+          this.cb.onToast("\u5FC5\u9808\u885D\u523A (Space) \u6ED1\u904E\u661F\u9EDE\u7E6A\u88FD\u87A2\u8DE1\uFF01", 2);
           continue;
         }
         if (n.state === 0) {
