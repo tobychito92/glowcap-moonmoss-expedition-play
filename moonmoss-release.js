@@ -8161,7 +8161,7 @@ var ChapterRealmEngine = class {
     } else if (best.id === "size_shroom" || best.id === "size_shroom_top") {
       this.targetHeroScale = this.targetHeroScale > 0.75 ? 0.55 : 1;
       this.particles.burst(hero.pos.x, 0.9, hero.pos.z, 22, 16752324, 4, 2.5, 1, 0.55, 2);
-      this.cb.onToast(this.targetHeroScale < 0.75 ? "\u7E2E\u5C0F\u70BA\u8896\u73CD\u9AD4\u578B (0.55x)\uFF01\u53EF\u904E\u7A84\u69FD\uFF0F\u4E58\u6C34\u73E0" : "\u6062\u5FA9\u5E38\u614B\u9AD4\u578B (1.0x)\uFF01\u53EF\u6273\u9AD8\u9582", 2.2);
+      this.cb.onToast(this.targetHeroScale < 0.75 ? (this.currentZone.id === "16A" && this.currentZone.mechanic === "ch16_buttoncap_terrarium" && best.id === "size_shroom" ? "\u7E2E\u5C0F\u70BA\u8896\u73CD\u9AD4\u578B (0.55x)\uFF01\u53EF\u904E\u897F\u5074\u7A84\u69FD" : "\u7E2E\u5C0F\u70BA\u8896\u73CD\u9AD4\u578B (0.55x)\uFF01\u53EF\u904E\u7A84\u69FD\uFF0F\u4E58\u6C34\u73E0") : "\u6062\u5FA9\u5E38\u614B\u9AD4\u578B (1.0x)\uFF01\u53EF\u6273\u9AD8\u9582", 2.2);
     } else if (this.currentZone.mechanic === "ch17_juniper_span") {
       const beam = this.bridgeMeshes.get("juniper_beam");
       if (beam) this.targetRotations.set(beam, best.state === 1 ? 0 : Math.PI / 2);
