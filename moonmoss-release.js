@@ -15079,6 +15079,14 @@ var GlowcapGame = class {
         if (e.repeat || this.ui.isAtlasOpen()) e.preventDefault();
         return;
       }
+      if (e.code === "Space" && e.isTrusted && this.screen === "playing" &&
+          e.target instanceof HTMLButtonElement && e.target.id === "btn-hud-atlas" &&
+          document.activeElement === e.target && !e.target.disabled &&
+          e.target.getClientRects().length > 0 && !this.ui.isSettingsOpen() && !this.ui.isDialogueVisible()) {
+        // Let the focused in-play Atlas use its native click without starting a Dash.
+        if (e.repeat || this.ui.isAtlasOpen()) e.preventDefault();
+        return;
+      }
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
         e.preventDefault();
       }
