@@ -9674,6 +9674,7 @@ var ChapterRealmEngine = class {
     let targetX = this.zoneGoal.x;
     let targetZ = this.zoneGoal.z;
     let canopyHint = null;
+    let pollenForkNeedle = false;
     let compassPaused;
     if (this.boss && this.boss.active && !this.boss.defeated) {
       targetX = this.boss.pos.x;
@@ -9691,6 +9692,23 @@ var ChapterRealmEngine = class {
       if (nextStep) {
         targetX = nextStep.x;
         targetZ = nextStep.z;
+        if (this.currentZone.id === "14A" && this.currentZone.mechanic === "ch14_daybreak_pollen" &&
+            !this.zoneCompleted && !this.mechanicReady && this.requiredCount === 2 && this.deliveredCount === 0 &&
+            nextStep.kind === "pickup" && nextStep.z === -4 &&
+            ((nextStep.id === "pollen_a" && nextStep.x === -9.5) || (nextStep.id === "pollen_b" && nextStep.x === 9.5)) &&
+            hero.hp > 0 && hero.pos.y === 0 && !this.heroJumpArc && !this.ride?.riding) {
+          const { x, z } = hero.pos;
+          if (Math.abs(x) <= 2.22 && z >= -5.50 && z <= -2.70 && this.canStandAt(x, z)) {
+            pollenForkNeedle = true;
+          }
+          // Stay on the existing central approach, then hand back the untouched
+          // pollen bearing smoothly, only inside the real crosswalk overlap.
+          if (Math.abs(x) <= 2.22 && z >= -3.70 && z <= 11.50 && this.canStandAt(x, z)) {
+            const t = Math.max(0, Math.min(1, (-2.38 - z) / 1.32));
+            const fraction = t * t * (3 - 2 * t);
+            targetX = fraction === 0 ? 0 : targetX * fraction;
+          }
+        }
         if (!this.zoneCompleted && this.currentZone.mechanic === "ch5_seed_canopy" && nextStep.kind === "beacon") {
           let mask = 0;
           for (const n of this.nodes) {
@@ -9848,6 +9866,7 @@ var ChapterRealmEngine = class {
       progress: this.zoneCompleted ? 1 : this.isRelicUnlocked() ? 0.85 : 0.4,
       targetX,
       targetZ,
+      ...(pollenForkNeedle ? { pollenForkNeedle: true } : undefined),
       ...(compassPaused === undefined ? undefined : { compassPaused }),
       contextPromptZh,
       bossActive: Boolean(this.boss && this.boss.active && !this.boss.defeated),
@@ -11875,6 +11894,13 @@ var GameUI = class {
       <style id="moonmoss-atlas-modal-touch-css">
         #touch-controls.moonmoss-atlas-covered { z-index: 9; }
       </style>
+      <style id="moonmoss-14a-pollen-fork-needle-css">
+        #hud.moonmoss-pollen-fork-needle #compass-needle > svg {
+          width: 18.34375px;
+          height: 18.34375px;
+          margin-top: -6.171875px;
+        }
+      </style>
       <style id="moonmoss-3b-first-span-note-css">
         @media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
           #toast-banner.moonmoss-3b-first-span-note.visible { display: none; }
@@ -12637,6 +12663,7 @@ var GameUI = class {
       this.closeSettings();
       this.closeAtlas();
     }
+    if (screen !== "playing") this.hudEl.classList.remove("moonmoss-pollen-fork-needle");
     this.titleEl.classList.toggle("visible", screen === "title");
     this.pauseEl.classList.toggle("visible", screen === "paused");
     this.gearEl.classList.toggle("visible", screen === "gear");
@@ -12779,6 +12806,7 @@ var GameUI = class {
     this.hudEl.classList.toggle("moonmoss-dock-portrait", opts.realmDockPortrait === true);
     this.hudEl.classList.toggle("moonmoss-winch-landscape", opts.realmWinchLandscapeCap === true);
     this.hudEl.classList.toggle("moonmoss-tideglass-compact", opts.realmTideglassCompact === true);
+    this.hudEl.classList.toggle("moonmoss-pollen-fork-needle", opts.realm14APollenForkNeedle === true);
     if (this.toastTimer > 0) {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
@@ -15571,6 +15599,7 @@ var GlowcapGame = class {
           customContextPrompt: status.contextPromptZh,
           realmZoneTitle: `${status.titleZh} \xB7 ${status.zoneNameZh}`,
           realmZoneSub: status.mechanicHudZh,
+          realm14APollenForkNeedle: status.pollenForkNeedle === true,
           realm3BFirstSpanCue: status.zoneId === "3B",
           realmDockPortrait: status.zoneId === "2C" || (status.zoneId === "3B" && !status.completed) || status.zoneId === "4A" || status.zoneId === "4B" || status.zoneId === "4C" || status.zoneId === "5A" || status.zoneId === "5B" || status.zoneId === "5C" || status.zoneId === "6A" || status.zoneId === "6B" || status.zoneId === "6C" || status.zoneId === "7A" || status.zoneId === "7C" || status.zoneId === "8A" || status.zoneId === "9A" || status.zoneId === "9C" || status.zoneId === "10C" || status.zoneId === "12A" || status.zoneId === "11A",
           realmWinchLandscapeCap: status.zoneId === "4A" || status.zoneId === "4B" || status.zoneId === "4C" || status.zoneId === "5A" || status.zoneId === "5B" || status.zoneId === "5C" || status.zoneId === "6A" || status.zoneId === "6B" || status.zoneId === "6C" || status.zoneId === "7A" || status.zoneId === "7C" || status.zoneId === "8A" || status.zoneId === "9A" || status.zoneId === "9C" || status.zoneId === "10C" || status.zoneId === "11A",
