@@ -7480,6 +7480,11 @@ var ChapterRealmEngine = class {
         handled = true;
         this.triggerSluice(n);
       } else if (n.kind === "hinge") {
+        // 7A Lantern deploys only; a safe nearby Interact intentionally folds an open span.
+        if (n.state === 1 && this.currentZone.id === "7A" &&
+            this.currentZone.mechanic === "ch7_foldstar_paperworks" &&
+            ((n.id === "hinge_1" && n.meta?.bridgeId === "fold_flap_1") ||
+             (n.id === "hinge_2" && n.meta?.bridgeId === "fold_flap_2"))) continue;
         // In 12C the Lantern deploys; nearby interaction remains the deliberate toggle.
         if (n.state === 1 && this.currentZone.id === "12C" &&
             this.currentZone.mechanic === "ch12_foldleaf_skybridge" &&
