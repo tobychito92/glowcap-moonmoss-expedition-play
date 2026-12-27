@@ -8133,7 +8133,7 @@ var ChapterRealmEngine = class {
         this.cb.onToast("\u53CD\u5C04\u98A8\u5C4F\u5DF2\u8F49\u5411\uFF0C\u8ACB\u7E7C\u7E8C\u5C0D\u6E96\u53E6\u4E00\u5EA7\u98A8\u5C4F", 2);
       }
     } else if (this.currentZone.mechanic === "ch14_suncrest_bloomcourt") {
-      this.seedAimIdx = (this.seedAimIdx + 1) % 3;
+      this.seedAimIdx = this.seedAimIdx === 0 ? 2 : 0;
       const aimAngles = [0.35, 0, -0.35];
       this.targetRotations.set(best.mesh, aimAngles[this.seedAimIdx]);
       const dirLabel = this.seedAimIdx === 0 ? "\u897F\u5074\u706B\u76C6" : this.seedAimIdx === 2 ? "\u6771\u5074\u706B\u76C6" : "\u6B63\u4E2D\u77F3\u7246";
