@@ -8339,6 +8339,8 @@ var ChapterRealmEngine = class {
           n.state = 1;
           this.audio.play("shrine", 0.72);
           this.particles.burst(n.x, 1.2, n.z, 18, 16766556, 4, 2.4, 1, 0.55, 2.5);
+          if (this.currentZone?.id === "13C" && this.currentZone.mechanic === "ch13_springflow_restore" &&
+              !this.zoneCompleted && !this.relicClaimed && this.springflowIceMark(n)) this.cb.onScore(100);
           this.evaluateRelayProgress(n.id);
         } else if (n.kind === "optional" && n.state === 0 && (n.id === "knot_high" || n.id === "knot_low")) {
           this.optionalDone = true;
