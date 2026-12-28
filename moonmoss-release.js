@@ -4945,6 +4945,7 @@ var ChapterRealmEngine = class {
     else if (found.zone.id === "14C") this.cb.onToast(intro, 3.4, "moonmoss-14c-entry-toast");
     else if (found.zone.id === "18B") this.cb.onToast(intro, 3.4, "moonmoss-18b-entry-toast");
     else if (found.zone.id === "9B") this.cb.onToast(intro, 3.4, "moonmoss-9b-entry-toast");
+    else if (found.zone.id === "22A") this.cb.onToast(intro, 3.4, "moonmoss-22a-entry-toast");
     else this.cb.onToast(intro, 3.4);
     return true;
   }
@@ -12173,6 +12174,7 @@ var GameUI = class {
           #hud.moonmoss-12b-entry-toast .hud-top,
           #hud.moonmoss-18b-entry-toast .hud-top,
           #hud.moonmoss-9b-entry-toast .hud-top,
+          #hud.moonmoss-22a-entry-toast .hud-top,
           #hud.moonmoss-14c-entry-toast .hud-top {
             position: relative;
           }
@@ -12181,6 +12183,7 @@ var GameUI = class {
           #hud.moonmoss-12b-entry-toast #toast-banner.visible,
           #hud.moonmoss-18b-entry-toast #toast-banner.visible,
           #hud.moonmoss-9b-entry-toast #toast-banner.visible,
+          #hud.moonmoss-22a-entry-toast #toast-banner.visible,
           #hud.moonmoss-14c-entry-toast #toast-banner.visible {
             --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
             position: absolute;
@@ -13012,7 +13015,7 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
-    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast");
+    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast");
     this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
@@ -13025,6 +13028,7 @@ var GameUI = class {
     this.hudEl.classList.toggle("moonmoss-12b-entry-toast", presentation === "moonmoss-12b-entry-toast");
     this.hudEl.classList.toggle("moonmoss-18b-entry-toast", presentation === "moonmoss-18b-entry-toast");
     this.hudEl.classList.toggle("moonmoss-9b-entry-toast", presentation === "moonmoss-9b-entry-toast");
+    this.hudEl.classList.toggle("moonmoss-22a-entry-toast", presentation === "moonmoss-22a-entry-toast");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -13083,7 +13087,7 @@ var GameUI = class {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
         this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
-        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast");
+        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast");
       }
     }
     if (opts.realmZoneTitle) {
