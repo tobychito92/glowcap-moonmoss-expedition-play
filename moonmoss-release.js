@@ -4744,6 +4744,7 @@ var ChapterRealmEngine = class {
   lastSafePos = new THREE4.Vector3(0, 0, 7.5);
   customStatusZh = "";
   optionalDone = false;
+  petalFirstInsertionUsed = false;
   runoffBedAwards = 0;
   // Extra state for Ch 8-23 (wired cleanly ahead of time)
   heroScale = 1;
@@ -4852,6 +4853,7 @@ var ChapterRealmEngine = class {
     this.zoneCompleted = false;
     this.relicClaimed = false;
     this.optionalDone = false;
+    this.petalFirstInsertionUsed = false;
     this.recordBuffer = [];
     this.recording = false;
     this.playbackIdx = 0;
@@ -4941,6 +4943,7 @@ var ChapterRealmEngine = class {
     if (found.zone.id === "8B") this.cb.onToast(intro, 3.4, "moonmoss-8b-entry-toast");
     else if (found.zone.id === "12B") this.cb.onToast(intro, 3.4, "moonmoss-12b-entry-toast");
     else if (found.zone.id === "14C") this.cb.onToast(intro, 3.4, "moonmoss-14c-entry-toast");
+    else if (found.zone.id === "18B") this.cb.onToast(intro, 3.4, "moonmoss-18b-entry-toast");
     else this.cb.onToast(intro, 3.4);
     return true;
   }
@@ -7443,7 +7446,7 @@ var ChapterRealmEngine = class {
     return skitter && this.canStandAt(x, z) ? skitter : null;
   }
 
-  onLanternPulse(hero, spentCharge = false, preparedBloom = null) {
+  onLanternPulse(hero, spentCharge = false, preparedBloom = null, petalLang = "zh") {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
@@ -7459,9 +7462,15 @@ var ChapterRealmEngine = class {
     }
     const paperChimes = this.currentZone.mechanic === "ch7_paper_chime_tower";
     const paperBell = paperChimes && spentCharge ? this.closestPaperBell(px, pz, range) : undefined;
+    const petalPrep = spentCharge && Number.isFinite(hero.lanternCooldown) && hero.lanternCooldown > 0 ? this.petalLanternTarget(hero) : null;
     for (const n of this.nodes) {
       if (!n.active) continue;
       if (Math.hypot(px - n.x, pz - n.z) > range) continue;
+      if (n === petalPrep) {
+        this.activateSwitchNode(n, hero, true, petalLang);
+        handled = true;
+        continue;
+      }
       if (n.kind === "relay" || n.kind === "beacon") {
         if (this.currentZone.mechanic === "ch2_mirror_atrium" && n.id === "receiver") continue;
         if (this.currentZone.id === "16B" && this.currentZone.mechanic === "ch16_dewdrop_lookout" &&
@@ -8179,15 +8188,42 @@ var ChapterRealmEngine = class {
     return +w + +e;
   }
 
-  petalCircuitHint(lang) {
+  petalLanternTarget(hero) {
+    if (!this.active || this.currentZone?.id !== "18B" || this.currentZone.mechanic !== "ch18_petal_circuit" ||
+        this.zoneCompleted || this.relicClaimed || this.mechanicReady || this.petalFirstInsertionUsed ||
+        this.heroJumpArc || this.ride?.riding || !(hero.hp > 0) || hero.dashTimer > 0 || hero.attackTimer > 0) return null;
+    const { x, y, z } = hero.pos;
+    // The original permanent rotunda is convex. Stay fully on it, excluding the movable span.
+    if (y !== 0 || !Number.isFinite(x) || !Number.isFinite(z) ||
+        Math.hypot(x, z + 11) > 9.94 || !this.canStandAt(x, z, "petal_bridge")) return null;
+    const wedges = this.nodes.filter(n => this.isPetalWedge(n));
+    if (wedges.length !== 2 || new Set(wedges.map(n => n.id)).size !== 2 ||
+        !wedges.every(n => n.state === 0 && n.mesh?.visible && n.z === -11 &&
+          n.x === (n.id === "wedge_w" ? -6.8 : 6.8))) return null;
+    const ranges = wedges.map(n => Math.hypot(x - n.x, z - n.z));
+    if (ranges.some(d => d <= 3.2) || ranges.filter(d => d <= 7.2).length !== 1) return null;
+    return wedges[ranges.findIndex(d => d <= 7.2)];
+  }
+
+  petalCircuitHint(lang, hero) {
     const en = lang === "en";
+    const target = hero?.lanternCooldown === 0 ? this.petalLanternTarget(hero) : null;
+    if (target) {
+      const west = target.id === "wedge_w";
+      return en ? "0/2 · Lantern: insert " + (west ? "west" : "east") + " wedge" :
+        "0/2 · 提燈插入" + (west ? "西" : "東") + "楔";
+    }
     const count = this.zoneCompleted || this.relicClaimed ? 2 : this.petalWedgeCount();
     return count + "/2 \u00B7 " + (count === 2 ? (en ? "Bridge open" : "\u82B1\u74E3\u6A4B\u5DF2\u958B") : (en ? "Bridge closed" : "\u82B1\u74E3\u6A4B\u5DF2\u6536"));
   }
 
-  activateSwitchNode(best, hero) {
+  activateSwitchNode(best, hero, petalPaid = false, petalLang = "zh") {
     if (!this.currentZone) return;
-    if (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" && !this.canOperatePetalWedge(best, hero)) return;
+    const petal = this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit";
+    if (petalPaid && (!petal || !Number.isFinite(hero.lanternCooldown) || hero.lanternCooldown <= 0 ||
+        this.petalLanternTarget(hero) !== best)) return;
+    if (petal && !petalPaid && !this.canOperatePetalWedge(best, hero)) return;
+    if (petal && best.state === 0 && this.petalWedgeCount() === 0) this.petalFirstInsertionUsed = true;
     best.state = best.state === 0 ? 1 : 0;
     this.audio.play("shrine", 0.65);
     if (this.currentZone.mechanic === "ch6_lilywork_locks") {
@@ -8274,7 +8310,11 @@ var ChapterRealmEngine = class {
       } else {
         this.mechanicReady = false;
         this.checkZoneUnlock(true);
-        this.cb.onToast(best.state === 1 ? "\u5DF2\u63D2\u5165\u6728\u6954\uFF08\u53EF\u96A8\u6642\u6309 F \u64A4\u56DE\uFF09" : "\u5DF2\u64A4\u56DE\u6728\u6954", 1.8);
+        if (petalPaid) {
+          const west = best.id === "wedge_w";
+          this.cb.onToast(petalLang === "en" ? (west ? "West" : "East") + " wedge set · Fit the other by hand" :
+            (west ? "西" : "東") + "楔已插妥 · 另一楔須近身插入", 1.8);
+        } else this.cb.onToast(best.state === 1 ? "\u5DF2\u63D2\u5165\u6728\u6954\uFF08\u53EF\u96A8\u6642\u6309 F \u64A4\u56DE\uFF09" : "\u5DF2\u64A4\u56DE\u6728\u6954", 1.8);
       }
     } else if (this.currentZone.mechanic === "ch18_rootlock_court") {
       this.setBridgeActive("rootlock_north", best.state === 1);
@@ -10020,7 +10060,7 @@ var ChapterRealmEngine = class {
     const twinwickCue = exactWicks ? (this.mechanicReady ? (lang === "en" ? "Glass bridge open" : "玻璃橋已開")
       : lang === "en" ? (warmWickLit ? "Warm lit" : "Warm unlit") + " · " + (coldWickLit ? "Cold lit" : "Cold unlit")
         : (warmWickLit ? "暖芯亮起" : "暖芯未亮") + " · " + (coldWickLit ? "冷芯亮起" : "冷芯未亮")) : null;
-    const baseSub = this.sproutLoomHint(lang) ?? twinwickCue ?? nurseryCue ?? seedbackCue ?? moonwaterSkitterHint ?? moonwaterBridgeHint ?? archiveWindHint ?? windleafHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? (dewmirrorChoice ? (lang === "en" ? "Mirror · Right: restart · Left/center: new take" : "鏡右重播 · 鏡前或左側重錄") : this.dewmirrorReplayHint(hero, lang)) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || (this.currentZone.id === "15B" && this.currentZone.mechanic === "ch15_moonprint_cavern" && lang === "en" ? this.currentZone.hintEn : this.currentZone.hintZh));
+    const baseSub = this.sproutLoomHint(lang) ?? twinwickCue ?? nurseryCue ?? seedbackCue ?? moonwaterSkitterHint ?? moonwaterBridgeHint ?? archiveWindHint ?? windleafHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang, hero) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? (dewmirrorChoice ? (lang === "en" ? "Mirror · Right: restart · Left/center: new take" : "鏡右重播 · 鏡前或左側重錄") : this.dewmirrorReplayHint(hero, lang)) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || (this.currentZone.id === "15B" && this.currentZone.mechanic === "ch15_moonprint_cavern" && lang === "en" ? this.currentZone.hintEn : this.currentZone.hintZh));
     const guardTag = !this.zoneCompleted && totalGuards > 0 ? ` \xB7 \u5B88\u885B ${totalGuards - aliveGuards.length}/${totalGuards}` : "";
     return {
       zoneId: this.currentZone.id,
@@ -12078,12 +12118,14 @@ var GameUI = class {
           #hud.moonmoss-2c-narrow-toast .hud-top,
           #hud.moonmoss-8b-entry-toast .hud-top,
           #hud.moonmoss-12b-entry-toast .hud-top,
+          #hud.moonmoss-18b-entry-toast .hud-top,
           #hud.moonmoss-14c-entry-toast .hud-top {
             position: relative;
           }
           #hud.moonmoss-2c-narrow-toast #toast-banner,
           #hud.moonmoss-8b-entry-toast #toast-banner.visible,
           #hud.moonmoss-12b-entry-toast #toast-banner.visible,
+          #hud.moonmoss-18b-entry-toast #toast-banner.visible,
           #hud.moonmoss-14c-entry-toast #toast-banner.visible {
             --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
             position: absolute;
@@ -12915,7 +12957,7 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
-    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast");
+    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast");
     this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
@@ -12926,6 +12968,7 @@ var GameUI = class {
     this.hudEl.classList.toggle("moonmoss-8b-entry-toast", presentation === "moonmoss-8b-entry-toast");
     this.hudEl.classList.toggle("moonmoss-14c-entry-toast", presentation === "moonmoss-14c-entry-toast");
     this.hudEl.classList.toggle("moonmoss-12b-entry-toast", presentation === "moonmoss-12b-entry-toast");
+    this.hudEl.classList.toggle("moonmoss-18b-entry-toast", presentation === "moonmoss-18b-entry-toast");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -12984,7 +13027,7 @@ var GameUI = class {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
         this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
-        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast");
+        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast");
       }
     }
     if (opts.realmZoneTitle) {
@@ -15429,6 +15472,7 @@ var GlowcapGame = class {
     this.ui.notifyAction("lantern");
     if (this.activeZoneId !== "1") {
       if (this.activeZoneId === "2A" || this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "10B" || this.activeZoneId === "11A") this.realm.onLanternPulse(this.hero, true);
+      else if (this.activeZoneId === "18B") this.realm.onLanternPulse(this.hero, true, null, this.save.lang);
       else this.realm.onLanternPulse(this.hero);
       return;
     }
