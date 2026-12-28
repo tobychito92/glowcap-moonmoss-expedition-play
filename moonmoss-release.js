@@ -8413,6 +8413,11 @@ var ChapterRealmEngine = class {
           this.particles.burst(n.x, 1.2, n.z, 18, 16766556, 4, 2.4, 1, 0.55, 2.5);
           if (this.currentZone?.id === "13C" && this.currentZone.mechanic === "ch13_springflow_restore" &&
               !this.zoneCompleted && !this.relicClaimed && this.springflowIceMark(n)) this.cb.onScore(100);
+          else if (this.currentZone?.id === "11C" && this.currentZone.mechanic === "ch11_tidebell_court" &&
+              !this.zoneCompleted && !this.relicClaimed &&
+              ((n.id === "tbell_1" && n.x === -6.5 && n.z === -10) ||
+               (n.id === "tbell_2" && n.x === 6.5 && n.z === -18) ||
+               (n.id === "tbell_3" && n.x === 0 && n.z === -25))) this.cb.onScore(100);
           this.evaluateRelayProgress(n.id);
         } else if (n.kind === "optional" && n.state === 0 && (n.id === "knot_high" || n.id === "knot_low")) {
           this.optionalDone = true;
