@@ -4944,6 +4944,7 @@ var ChapterRealmEngine = class {
     else if (found.zone.id === "12B") this.cb.onToast(intro, 3.4, "moonmoss-12b-entry-toast");
     else if (found.zone.id === "14C") this.cb.onToast(intro, 3.4, "moonmoss-14c-entry-toast");
     else if (found.zone.id === "18B") this.cb.onToast(intro, 3.4, "moonmoss-18b-entry-toast");
+    else if (found.zone.id === "9B") this.cb.onToast(intro, 3.4, "moonmoss-9b-entry-toast");
     else this.cb.onToast(intro, 3.4);
     return true;
   }
@@ -7786,7 +7787,27 @@ var ChapterRealmEngine = class {
     return en ? "Dew + tray · Together or separately" : "晨露與幼苗 · 可分載或同帶";
   }
 
-  onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput, dewmirrorFresh = true, nurseryLang = "zh", loomFresh = true) {
+  isReedSailFerry(r) {
+    return !!r && this.active && r === this.ride && this.currentZone?.id === "9B" &&
+      this.currentZone.mechanic === "ch9_windreed_ferry" && r.speed === 0.24 &&
+      r.startX === 0 && r.endX === 0 && r.startZ === -6.8 && r.endZ === -18.8;
+  }
+  reedSailWind() {
+    return this.windActive && this.windTimer > 3.2 && this.windTimer < 6;
+  }
+  reedSailCanTrim(r, hero) {
+    return this.isReedSailFerry(r) && !this.zoneCompleted && !this.relicClaimed && this.reedSailWind() &&
+      this.windTimer <= 5.65 && r.riding && !r.braked && r.dockedAt === "moving" && r.dockPause <= 0 &&
+      (r.dir === 1 || r.dir === -1) && r.reedTrimLeg !== r.dir && Number.isFinite(r.t) && r.t > 0 && r.t < 1 &&
+      (r.dir === 1 ? r.t <= 0.88 : r.t >= 0.12) && hero?.hp > 0 && !this.heroJumpArc &&
+      hero.pos.y === 0.22 && hero.pos.x === r.x && hero.pos.z === r.z;
+  }
+  reedSailBoostActive(r) {
+    return this.isReedSailFerry(r) && !this.zoneCompleted && !this.relicClaimed && this.reedSailWind() &&
+      r.riding && !r.braked && r.dockedAt === "moving" && r.dockPause <= 0 &&
+      (r.dir === 1 || r.dir === -1) && r.reedTrimLeg === r.dir;
+  }
+  onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput, dewmirrorFresh = true, nurseryLang = "zh", loomFresh = true, reedInput) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
@@ -7806,6 +7827,16 @@ var ChapterRealmEngine = class {
         this.audio.play("ui", 0.6);
         this.cb.onToast(this.ride.braked ? "\u7D5E\u76E4\u5DF2\u5236\u52D5\uFF01\u7A69\u4F4F\u6D3B\u5B62\u5B50" : "\u9B06\u958B\u5236\u52D5\uFF0C\u7E7C\u7E8C\u6ED1\u884C", 1.6);
         return true;
+      }
+      if (this.isReedSailFerry(this.ride) && this.ride.dockedAt === "moving") {
+        if (!reedInput?.fresh) return true;
+        if (this.reedSailCanTrim(this.ride, hero)) {
+          this.ride.reedTrimLeg = this.ride.dir;
+          this.audio.play("ui", 0.55);
+          this.cb.onToast(reedInput.lang === "en" ? "Sail trimmed · Tailwind boost" : "已揚帆 · 順風加速", 1.5);
+          return true;
+        }
+        if (this.reedSailBoostActive(this.ride)) return true;
       }
       if (this.ride.dockedAt === "start" || this.ride.dockedAt === "end") {
         this.ride.riding = false;
@@ -9252,6 +9283,8 @@ var ChapterRealmEngine = class {
           r.t += r.dir * r.speed * (dt - pause);
         } else if (!this.winchBracedForCrossing && this.loadedWinchInGust(r)) {
           r.t += r.dir * r.speed * dt * 0.6;
+        } else if (this.reedSailBoostActive(r)) {
+          r.t += r.dir * r.speed * dt * 1.35;
         } else {
           r.t += r.dir * r.speed * dt;
         }
@@ -9267,6 +9300,7 @@ var ChapterRealmEngine = class {
           r.dockedAt = "start";
         }
       }
+      if (r.reedTrimLeg && this.isReedSailFerry(r) && r.dockedAt !== "moving") r.reedTrimLeg = 0;
       r.x = THREE4.MathUtils.lerp(r.startX, r.endX, r.t);
       r.z = THREE4.MathUtils.lerp(r.startZ, r.endZ, r.t);
       r.group.position.set(r.x, r.y + Math.sin(this.elapsed * 2.5) * 0.06, r.z);
@@ -9747,7 +9781,8 @@ var ChapterRealmEngine = class {
     if (!this.active || !this.currentChapter || !this.currentZone) return null;
     let contextPromptZh = null;
     const springflow = this.currentZone.id === "13C" && this.currentZone.mechanic === "ch13_springflow_restore";
-    const ferry = this.currentZone.mechanic === "ch2_starwheel_ferry" ? this.ride : null;
+    const reedFerry = this.isReedSailFerry(this.ride);
+    const ferry = (this.currentZone.mechanic === "ch2_starwheel_ferry" || reedFerry) ? this.ride : null;
     const westWinch = this.currentZone.mechanic === "ch4_winchworks" && this.ride && !this.ride.riding ? this.ride : null;
     let westDockSelected = false;
     let sailcapKnotNearby = false;
@@ -9969,10 +10004,23 @@ var ChapterRealmEngine = class {
         const moving = ferry.dockedAt === "moving";
         contextPromptZh = moving ? null : en ? "Step off" : "下舟";
         dockHint = moving ? (ferry.dir > 0 ? (en ? "To far shore" : "前往對岸") : (en ? "To near shore" : "返回近岸")) : (en ? "Ferry docked" : "月舟已靠岸");
+        if (reedFerry && !moving && !en) dockHint = "渡舟已靠岸";
+        if (reedFerry && moving) {
+          if (this.reedSailCanTrim(ferry, hero)) {
+            contextPromptZh = en ? "Trim sail" : "順風揚帆";
+            dockHint = en ? "Tailwind ready" : "順風可揚帆";
+          } else if (this.reedSailBoostActive(ferry)) {
+            dockHint = en ? "Tailwind boost" : "順風加速";
+          } else if (!this.zoneCompleted && !this.relicClaimed && ferry.reedTrimLeg !== ferry.dir &&
+                     (ferry.dir === 1 ? ferry.t < 0.88 : ferry.t > 0.12)) {
+            dockHint = en ? "Crossing · Wait for wind" : "渡河中 · 等候順風";
+          }
+        }
       } else {
         const board = ferry.dockedAt === dockSide;
         contextPromptZh = board ? (en ? "Board" : "登舟") : null;
         dockHint = board ? (en ? "Ferry ready" : "月舟已到") : (en ? "Wait at dock" : "等候月舟");
+        if (reedFerry && !en) dockHint = board ? "渡舟已到" : "等候渡舟";
         if (!board && dockSide === "start" && this.currentZone.id === "2C" &&
             !this.zoneCompleted && !this.relicClaimed) {
           const dock = this.nodes.find(n => n.id === "dock_near");
@@ -12119,6 +12167,7 @@ var GameUI = class {
           #hud.moonmoss-8b-entry-toast .hud-top,
           #hud.moonmoss-12b-entry-toast .hud-top,
           #hud.moonmoss-18b-entry-toast .hud-top,
+          #hud.moonmoss-9b-entry-toast .hud-top,
           #hud.moonmoss-14c-entry-toast .hud-top {
             position: relative;
           }
@@ -12126,6 +12175,7 @@ var GameUI = class {
           #hud.moonmoss-8b-entry-toast #toast-banner.visible,
           #hud.moonmoss-12b-entry-toast #toast-banner.visible,
           #hud.moonmoss-18b-entry-toast #toast-banner.visible,
+          #hud.moonmoss-9b-entry-toast #toast-banner.visible,
           #hud.moonmoss-14c-entry-toast #toast-banner.visible {
             --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
             position: absolute;
@@ -12957,7 +13007,7 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
-    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast");
+    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast");
     this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
@@ -12969,6 +13019,7 @@ var GameUI = class {
     this.hudEl.classList.toggle("moonmoss-14c-entry-toast", presentation === "moonmoss-14c-entry-toast");
     this.hudEl.classList.toggle("moonmoss-12b-entry-toast", presentation === "moonmoss-12b-entry-toast");
     this.hudEl.classList.toggle("moonmoss-18b-entry-toast", presentation === "moonmoss-18b-entry-toast");
+    this.hudEl.classList.toggle("moonmoss-9b-entry-toast", presentation === "moonmoss-9b-entry-toast");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -13027,7 +13078,7 @@ var GameUI = class {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
         this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
-        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast");
+        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast");
       }
     }
     if (opts.realmZoneTitle) {
@@ -15565,6 +15616,10 @@ var GlowcapGame = class {
       if (this.activeZoneId === "4B") {
         const fresh = newPress && this.screen === "playing" && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
         return this.realm.onInteract(this.hero, undefined, false, { fresh, lang: this.save.lang });
+      }
+      if (this.activeZoneId === "9B") {
+        const fresh = newPress && this.screen === "playing" && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
+        return this.realm.onInteract(this.hero, undefined, false, undefined, true, "zh", true, { fresh, lang: this.save.lang });
       }
       if (this.activeZoneId === "11A") {
         return this.realm.onInteract(this.hero, undefined, false, undefined, newPress);
