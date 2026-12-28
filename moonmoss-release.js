@@ -1407,8 +1407,8 @@ var CHAPTERS_20_TO_23 = [
         mechanic: "ch20_sprout_loom",
         objectiveZh: "\u5C07\u9732\u6C34\u8207\u5E7C\u82D7\u76E4\u6309\u9806\u5E8F\u653E\u5165\u7DE8\u7E54\u6A5F\u555F\u52D5\uFF0C\u8B93\u8449\u8DEF\u771F\u6B63\u7DE8\u7E54\u6210\u5F62",
         objectiveEn: "Load dew and seedling trays into the Sprout Loom in order to weave the walkway",
-        hintZh: "\u4F9D\u5E8F\u53D6\u9732\u6C34\u74F6\u8207\u5E7C\u82D7\u76E4\u4EA4\u7D66\u4E2D\u592E\u7E54\u6A5F\uFF0C\u8449\u6A4B\u96A8\u5373\u7DE8\u7E54\u63A5\u901A\u5317\u5CB8",
-        hintEn: "Bring Dew then Seedling Tray (F) to the central loom to weave the bridge",
+        hintZh: "可分兩趟或同時帶齊晨露水瓶與幼苗盤；到中央織機逐件放入",
+        hintEn: "Carry dew and tray together or separately; load the loom one item at a time",
         rewardZh: "\u5E7C\u82D7\u7E54\u5370",
         rewardEn: "Sprout Loom Seal"
       },
@@ -4720,6 +4720,7 @@ var ChapterRealmEngine = class {
   elapsed = 0;
   carryingItem = null;
   marketSecondItem = null;
+  loomPairPhase = null;
   carryVisual = null;
   deliveredCount = 0;
   requiredCount = 2;
@@ -4842,6 +4843,7 @@ var ChapterRealmEngine = class {
     this.shadowScreenMeshes = [];
     this.carryingItem = null;
     this.marketSecondItem = null;
+    this.loomPairPhase = null;
     this.seamvineGuideChoice = null;
     this.carryVisual = null;
     this.deliveredCount = 0;
@@ -7706,7 +7708,75 @@ var ChapterRealmEngine = class {
     this.archiveFootBraceCycle = null;
   }
 
-  onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput, dewmirrorFresh = true, nurseryLang = "zh") {
+  isSproutLoomCycle() {
+    return this.active && this.currentZone?.id === "20A" && this.currentZone.mechanic === "ch20_sprout_loom" &&
+      !this.zoneCompleted && !this.relicClaimed && !this.mechanicReady && this.requiredCount === 2;
+  }
+
+  sproutLoomPiece(n) {
+    if (n?.kind !== "pickup" || n.z !== -3) return null;
+    if (n.id === "loom_dew" && n.x === -9.8) return "dew";
+    if (n.id === "loom_tray" && n.x === 9.8) return "tray";
+    return null;
+  }
+
+  sproutLoomFooting(hero) {
+    const { x, y, z } = hero.pos;
+    return hero.hp > 0 && y === 0 && !this.heroJumpArc && !this.ride?.riding &&
+      Number.isFinite(x) && Number.isFinite(z) && this.canStandAt(x, z);
+  }
+
+  sproutLoomReadyPair(n, hero) {
+    if (!this.isSproutLoomCycle() || this.loomPairPhase !== null || this.deliveredCount !== 0 ||
+        !n.active || !n.mesh.visible || !this.sproutLoomPiece(n) || !this.sproutLoomFooting(hero) ||
+        Math.hypot(hero.pos.x - n.x, hero.pos.z - n.z) >= 3.2) return false;
+    const held = this.nodes.find(x => x.id === this.carryingItem);
+    return !!held && held !== n && !held.active && !held.mesh.visible && !!this.sproutLoomPiece(held) &&
+      this.sproutLoomPiece(held) !== this.sproutLoomPiece(n);
+  }
+
+  sproutLoomPairOwned() {
+    if (!this.isSproutLoomCycle()) return false;
+    const cargo = this.nodes.filter(n => this.sproutLoomPiece(n));
+    if (cargo.length !== 2 || new Set(cargo.map(n => this.sproutLoomPiece(n))).size !== 2 ||
+        !cargo.every(n => !n.active && !n.mesh.visible)) return false;
+    return this.loomPairPhase === "paired" && this.deliveredCount === 0 && cargo.some(n => n.id === this.carryingItem) ||
+      this.loomPairPhase === "unloadingTray" && this.deliveredCount === 1 && this.carryingItem === "loom_tray";
+  }
+
+  sproutLoomHandoff(n, hero) {
+    return n.active && n.id === "sprout_loom" && n.kind === "dropoff" && n.x === 0 && n.z === -15 &&
+      this.sproutLoomPairOwned() && this.sproutLoomFooting(hero) &&
+      Math.hypot(hero.pos.x - n.x, hero.pos.z - n.z) < 3.2;
+  }
+
+  sproutLoomButton(n, hero, lang) {
+    const en = lang === "en";
+    if (this.sproutLoomReadyPair(n, hero)) return this.sproutLoomPiece(n) === "tray" ?
+      (en ? "Take tray too" : "再取幼苗盤") : (en ? "Take dew too" : "再取晨露水瓶");
+    if (this.sproutLoomHandoff(n, hero)) return this.loomPairPhase === "paired" ?
+      (en ? "Load dew" : "先放晨露水瓶") : (en ? "Load tray" : "放入幼苗盤");
+    return null;
+  }
+
+  sproutLoomHint(lang) {
+    if (this.currentZone?.id !== "20A" || this.currentZone.mechanic !== "ch20_sprout_loom") return null;
+    const en = lang === "en";
+    if (this.zoneCompleted || this.relicClaimed) return en ? "Loom route complete" : "織機通路已完成";
+    if (this.mechanicReady) return this.isRelicUnlocked() ? (en ? "Loom bridge open · Claim relic" : "葉橋已接通 · 領取聖物")
+      : (en ? "Loom bridge open · Clear guards" : "葉橋已接通 · 清除守衛");
+    if (this.loomPairPhase !== null && this.sproutLoomPairOwned()) {
+      if (this.loomPairPhase === "paired") return en ? "Carrying 2 · Load separately" : "已帶齊兩件 · 逐件放入";
+      return en ? "Dew loaded · Load tray" : "晨露已放 · 放入幼苗盤";
+    }
+    if (this.deliveredCount === 1) return this.carryingItem
+      ? (en ? "Load final cargo" : "放入餘下一件")
+      : (en ? "Take remaining cargo" : "取餘下一件");
+    if (this.carryingItem) return en ? "Loom now or take both" : "先到織機或取齊兩件";
+    return en ? "Dew + tray · Together or separately" : "晨露與幼苗 · 可分載或同帶";
+  }
+
+  onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput, dewmirrorFresh = true, nurseryLang = "zh", loomFresh = true) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
@@ -7829,6 +7899,15 @@ var ChapterRealmEngine = class {
     }
     if (best.kind === "pickup") {
       if (this.carryingItem) {
+        if (this.sproutLoomReadyPair(best, hero)) {
+          if (!loomFresh) return true;
+          this.loomPairPhase = "paired";
+          best.active = false;
+          best.mesh.visible = false;
+          this.audio.play("chest", 0.7);
+          this.cb.onToast(this.sproutLoomHint(nurseryLang), 2);
+          return true;
+        }
         if (this.currentZone.mechanic === "ch5_pollenmarket" && this.canStackMarketBasket(best.id)) {
           this.marketSecondItem = best.id;
           best.active = false;
@@ -7855,8 +7934,13 @@ var ChapterRealmEngine = class {
         return true;
       }
       const marketDesk = this.currentZone.mechanic === "ch5_pollenmarket" && best.id === "market_desk";
+      const pairedLoom = this.currentZone.id === "20A" && this.currentZone.mechanic === "ch20_sprout_loom" &&
+        best.id === "sprout_loom" && this.loomPairPhase !== null;
+      if (pairedLoom && (!loomFresh || !this.sproutLoomHandoff(best, hero))) return true;
+      const loadingDew = pairedLoom && this.loomPairPhase === "paired";
       const delivered = marketDesk && !this.zoneCompleted && this.marketSecondItem ? 2 : 1;
-      this.carryingItem = null;
+      this.carryingItem = loadingDew ? "loom_tray" : null;
+      if (pairedLoom) this.loomPairPhase = loadingDew ? "unloadingTray" : null;
       if (marketDesk) this.marketSecondItem = null;
       this.deliveredCount += delivered;
       this.audio.play("shrine", 0.8);
@@ -7869,10 +7953,17 @@ var ChapterRealmEngine = class {
           const guardsRemain = this.enemies.some((e) => e.alive && !e.optional);
           this.cb.onToast(nurseryLang === "en" ? (guardsRemain ? "Bridge open · Clear the guards" : "Vine bridge open")
             : (guardsRemain ? "藤橋已接通 · 尚需擊敗守衛" : "藤橋已接通"), 2.6);
+        } else if (pairedLoom) {
+          const guardsRemain = this.enemies.some(e => e.alive && !e.optional);
+          this.cb.onToast(nurseryLang === "en"
+            ? (guardsRemain ? "Loom bridge open · Clear the guards" : "Loom bridge open")
+            : (guardsRemain ? "織機葉橋已接通 · 尚需擊敗守衛" : "織機葉橋已接通"), 2.6);
         } else {
           this.cb.onToast(`\u4EA4\u4ED8\u5B8C\u6210 (${this.deliveredCount}/${this.requiredCount})\uFF01\u901A\u8DEF\u8207\u5370\u8A18\u5DF2\u89E3\u9396\uFF01`, 2.6);
         }
         this.markZoneObjectiveReady();
+      } else if (loadingDew) {
+        this.cb.onToast(this.sproutLoomHint(nurseryLang), 2.2);
       } else {
         this.cb.onToast(`\u5DF2\u4EA4\u4ED8 (${this.deliveredCount}/${this.requiredCount})\uFF0C\u8ACB\u7E7C\u7E8C\u642C\u904B\u4E0B\u4E00\u4EF6`, 2.2);
       }
@@ -9647,6 +9738,10 @@ var ChapterRealmEngine = class {
               contextPromptZh = (n.state === 1 ? (lang === "en" ? "Withdraw" : "\u64A4\u56DE") : (lang === "en" ? "Insert" : "\u63D2\u5165")) + side;
             }
           }
+          if (this.currentZone.id === "20A" && this.currentZone.mechanic === "ch20_sprout_loom" &&
+              ((this.carryingItem && this.sproutLoomPiece(n)) || (this.loomPairPhase !== null && n.id === "sprout_loom"))) {
+            contextPromptZh = this.sproutLoomButton(n, hero, lang);
+          }
           if (this.currentZone.mechanic === "ch5_pollenmarket" && n.kind === "pickup" &&
               this.carryingItem && this.isMarketBasket(n.id)) {
             contextPromptZh = this.canStackMarketBasket(n.id) ? (lang === "en" ? "Add second basket" : "\u518D\u8F09\u4E00\u4EF6") : null;
@@ -9879,7 +9974,7 @@ var ChapterRealmEngine = class {
     const twinwickCue = exactWicks ? (this.mechanicReady ? (lang === "en" ? "Glass bridge open" : "玻璃橋已開")
       : lang === "en" ? (warmWickLit ? "Warm lit" : "Warm unlit") + " · " + (coldWickLit ? "Cold lit" : "Cold unlit")
         : (warmWickLit ? "暖芯亮起" : "暖芯未亮") + " · " + (coldWickLit ? "冷芯亮起" : "冷芯未亮")) : null;
-    const baseSub = twinwickCue ?? nurseryCue ?? seedbackCue ?? moonwaterSkitterHint ?? moonwaterBridgeHint ?? archiveWindHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? (dewmirrorChoice ? (lang === "en" ? "Mirror · Right: restart · Left/center: new take" : "鏡右重播 · 鏡前或左側重錄") : this.dewmirrorReplayHint(hero, lang)) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || (this.currentZone.id === "15B" && this.currentZone.mechanic === "ch15_moonprint_cavern" && lang === "en" ? this.currentZone.hintEn : this.currentZone.hintZh));
+    const baseSub = this.sproutLoomHint(lang) ?? twinwickCue ?? nurseryCue ?? seedbackCue ?? moonwaterSkitterHint ?? moonwaterBridgeHint ?? archiveWindHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? (dewmirrorChoice ? (lang === "en" ? "Mirror · Right: restart · Left/center: new take" : "鏡右重播 · 鏡前或左側重錄") : this.dewmirrorReplayHint(hero, lang)) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || (this.currentZone.id === "15B" && this.currentZone.mechanic === "ch15_moonprint_cavern" && lang === "en" ? this.currentZone.hintEn : this.currentZone.hintZh));
     const guardTag = !this.zoneCompleted && totalGuards > 0 ? ` \xB7 \u5B88\u885B ${totalGuards - aliveGuards.length}/${totalGuards}` : "";
     return {
       zoneId: this.currentZone.id,
@@ -15382,6 +15477,7 @@ var GlowcapGame = class {
         return this.realm.onInteract(this.hero, undefined, false, undefined, newPress);
       }
       if (this.activeZoneId === "10A") return this.realm.onInteract(this.hero, undefined, false, undefined, true, this.save.lang);
+      if (this.activeZoneId === "20A") return this.realm.onInteract(this.hero, undefined, false, undefined, true, this.save.lang, newPress);
       return this.realm.onInteract(this.hero);
     }
     const px = this.hero.pos.x;
