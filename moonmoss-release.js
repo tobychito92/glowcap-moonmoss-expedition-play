@@ -4948,6 +4948,7 @@ var ChapterRealmEngine = class {
     else if (found.zone.id === "22A") this.cb.onToast(intro, 3.4, "moonmoss-22a-entry-toast");
     else if (found.zone.id === "21B") this.cb.onToast(intro, 3.4, "moonmoss-21b-entry-toast");
     else if (found.zone.id === "16C") this.cb.onToast(intro, 3.4, "moonmoss-16c-entry-toast");
+    else if (found.zone.id === "17C") this.cb.onToast(intro, 3.4, "moonmoss-17c-entry-toast");
     else this.cb.onToast(intro, 3.4);
     return true;
   }
@@ -6894,6 +6895,39 @@ var ChapterRealmEngine = class {
     }
     return false;
   }
+  screeFooting(hero, endX, endZ) {
+    if (!this.active || this.currentZone?.id !== "17C" || this.currentZone.mechanic !== "ch17_sunline_escarpment" ||
+        this.zoneCompleted || this.relicClaimed || this.heroJumpArc || this.ride?.riding ||
+        !Number.isFinite(hero.hp) || hero.hp <= 0 || hero.pos.y !== 0) return null;
+    const { x, z } = hero.pos;
+    if (![x, z, endX, endZ].every(Number.isFinite)) return null;
+    const decks = this.walkRects.filter(r => r.active && r.surface === "scree" && r.id === undefined &&
+      r.minX === -10.5 && r.maxX === 10.5 && r.minZ === -29 && r.maxZ === 4.5);
+    if (decks.length !== 1) return null;
+    // Bound the full requested footprint on the original floor between the painted stripe's tips.
+    const m = 0.26, deck = decks[0];
+    const loX = Math.min(x, endX) - m, hiX = Math.max(x, endX) + m;
+    const loZ = Math.min(z, endZ) - m, hiZ = Math.max(z, endZ) + m;
+    if (loX < deck.minX || hiX > deck.maxX || loZ < -26.5 || hiZ > -0.5 ||
+        !this.canStandAt(x, z) || ((x !== endX || z !== endZ) && !this.canStandAt(endX, endZ))) return null;
+    // Keep the ambiguous mixed edge stock; do not slow a request touching the original painted path.
+    if (loX >= -6.9 && hiX <= -3.5) return "firm";
+    return hiX < -6.9 || loX > -3.5 ? "loose" : null;
+  }
+
+  screeUphillScale(hero, endX, endZ) {
+    const dx = endX - hero.pos.x, dz = endZ - hero.pos.z;
+    if (!(dz < 0) || -dz + 1e-9 < Math.abs(dx) || Math.hypot(dx, dz) > 0.34 + 1e-9) return 1;
+    return this.screeFooting(hero, endX, endZ) === "loose" ? 0.84 : 1;
+  }
+
+  screeFootingHint(hero, lang) {
+    const footing = this.screeFooting(hero, hero.pos.x, hero.pos.z);
+    if (footing === "loose") return lang === "en" ? "Loose scree · Uphill slower" : "鬆石上坡較慢";
+    if (footing === "firm") return lang === "en" ? "Dark stone · Normal pace" : "深色穩路 · 正常步速";
+    return null;
+  }
+
   capillaryWalkTurnScale(hero, endX, endZ) {
     if (!this.active || this.currentZone?.id !== "21B" || this.currentZone.mechanic !== "ch21_capillary_cliffs" ||
         this.zoneCompleted || this.relicClaimed || this.heroJumpArc || this.ride?.riding ||
@@ -10195,7 +10229,8 @@ var ChapterRealmEngine = class {
     const twinwickCue = exactWicks ? (this.mechanicReady ? (lang === "en" ? "Glass bridge open" : "玻璃橋已開")
       : lang === "en" ? (warmWickLit ? "Warm lit" : "Warm unlit") + " · " + (coldWickLit ? "Cold lit" : "Cold unlit")
         : (warmWickLit ? "暖芯亮起" : "暖芯未亮") + " · " + (coldWickLit ? "冷芯亮起" : "冷芯未亮")) : null;
-    const baseSub = this.sproutLoomHint(lang) ?? twinwickCue ?? nurseryCue ?? seedbackCue ?? moonwaterSkitterHint ?? moonwaterBridgeHint ?? archiveWindHint ?? windleafHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang, hero) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? (dewmirrorChoice ? (lang === "en" ? "Mirror · Right: restart · Left/center: new take" : "鏡右重播 · 鏡前或左側重錄") : this.dewmirrorReplayHint(hero, lang)) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || (this.currentZone.id === "15B" && this.currentZone.mechanic === "ch15_moonprint_cavern" && lang === "en" ? this.currentZone.hintEn : this.currentZone.hintZh));
+    const screeCue = this.currentZone.id === "17C" && !contextPromptZh ? this.screeFootingHint(hero, lang) : null;
+    const baseSub = screeCue ?? this.sproutLoomHint(lang) ?? twinwickCue ?? nurseryCue ?? seedbackCue ?? moonwaterSkitterHint ?? moonwaterBridgeHint ?? archiveWindHint ?? windleafHint ?? seamvineHint ?? (this.currentZone.id === "23B" ? this.velvetwingHint(lang) : null) ?? (springflow && !this.zoneCompleted ? (lang === "en" ? "Crack nearby \u00B7 Pulse from afar" : "\u8FD1\u8EAB\u6572\u51B0\uFF0F\u63D0\u71C8\u9060\u7834") : null) ?? (sailcapKnotNearby && !contextPromptZh ? (lang === "en" ? "Optional \u00B7 Cut with sword" : "\u53EF\u9078 \u00B7 \u63EE\u528D\u65B7\u7D50") : null) ?? (this.currentZone.id === "18B" && this.currentZone.mechanic === "ch18_petal_circuit" ? this.petalCircuitHint(lang, hero) : null) ?? this.dewdropBeaconHint(hero, lang) ?? (this.currentZone.id === "13B" ? this.frostVentHint(hero, lang) : null) ?? (this.currentZone.id === "12A" ? this.hushScanHint(lang) : null) ?? (this.currentZone.id === "11A" ? (dewmirrorChoice ? (lang === "en" ? "Mirror · Right: restart · Left/center: new take" : "鏡右重播 · 鏡前或左側重錄") : this.dewmirrorReplayHint(hero, lang)) : null) ?? (this.currentZone.id === "10C" ? this.seedVaultHint(lang) : null) ?? (this.currentZone.id === "9C" && lang === "en" ? this.currentZone.hintEn : null) ?? (this.currentZone.mechanic === "ch9_mistlamp_road" ? this.mistlampHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch8_amber_watchtrail" ? this.amberResinHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch7_paper_chime_tower" ? this.paperChimeHint(hero, lang) : null) ?? foldstarHint ?? dockHint ?? cloudHint ?? cargoWinchHint ?? winchHint ?? duskBloomHint ?? (this.currentZone.mechanic === "ch6_firefly_tidelands" ? this.fireflyTideHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_lilywork_locks" ? this.lilyworkHint(hero, lang) : null) ?? (this.currentZone.mechanic === "ch6_tideglass_reliquary" ? this.tideglassHint(hero, lang) : null) ?? canopyHint ?? (this.currentZone.mechanic === "ch5_pollenmarket" ? this.marketCarryHint(lang) : null) ?? (this.currentZone.mechanic === "ch5_runoff_terraces" ? this.runoffHint(lang) : null) ?? (this.currentZone.mechanic === "ch4_amber_forge" ? this.forgeVentHint(hero, lang) : null) ?? (this.customStatusZh || (this.currentZone.id === "15B" && this.currentZone.mechanic === "ch15_moonprint_cavern" && lang === "en" ? this.currentZone.hintEn : this.currentZone.hintZh));
     const guardTag = !this.zoneCompleted && totalGuards > 0 ? ` \xB7 \u5B88\u885B ${totalGuards - aliveGuards.length}/${totalGuards}` : "";
     return {
       zoneId: this.currentZone.id,
@@ -12261,6 +12296,7 @@ var GameUI = class {
           #hud.moonmoss-22a-entry-toast .hud-top,
           #hud.moonmoss-21b-entry-toast .hud-top,
           #hud.moonmoss-16c-entry-toast .hud-top,
+          #hud.moonmoss-17c-entry-toast .hud-top,
           #hud.moonmoss-14c-entry-toast .hud-top {
             position: relative;
           }
@@ -12272,6 +12308,7 @@ var GameUI = class {
           #hud.moonmoss-22a-entry-toast #toast-banner.visible,
           #hud.moonmoss-21b-entry-toast #toast-banner.visible,
           #hud.moonmoss-16c-entry-toast #toast-banner.visible,
+          #hud.moonmoss-17c-entry-toast #toast-banner.visible,
           #hud.moonmoss-14c-entry-toast #toast-banner.visible {
             --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
             position: absolute;
@@ -13103,7 +13140,7 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
-    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast");
+    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast", "moonmoss-17c-entry-toast");
     this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
@@ -13119,6 +13156,7 @@ var GameUI = class {
     this.hudEl.classList.toggle("moonmoss-22a-entry-toast", presentation === "moonmoss-22a-entry-toast");
     this.hudEl.classList.toggle("moonmoss-21b-entry-toast", presentation === "moonmoss-21b-entry-toast");
     this.hudEl.classList.toggle("moonmoss-16c-entry-toast", presentation === "moonmoss-16c-entry-toast");
+    this.hudEl.classList.toggle("moonmoss-17c-entry-toast", presentation === "moonmoss-17c-entry-toast");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -13177,7 +13215,7 @@ var GameUI = class {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
         this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
-        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast");
+        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast", "moonmoss-17c-entry-toast");
       }
     }
     if (opts.realmZoneTitle) {
@@ -15912,6 +15950,9 @@ var GlowcapGame = class {
         this.hero.attackTimer <= 0 && this.realm.amberResinAt(this.hero);
       const capillaryWalk = this.activeZoneId === "21B" && this.screen === "playing" &&
         this.hero.dashTimer <= 0 && this.hero.attackTimer <= 0 && !this.ui.isSettingsOpen();
+      const screeWalk = this.activeZoneId === "17C" && this.screen === "playing" &&
+        this.hero.dashTimer <= 0 && this.hero.attackTimer <= 0 && !this.ui.isAtlasOpen() &&
+        !this.ui.isDialogueVisible() && !this.ui.isSettingsOpen();
       // Observe only a real same-tick grounded footstep; never arm a loaded/landed/current overlap.
       const bounceFrom = this.activeZoneId === "8B" && this.screen === "playing" && Math.hypot(mx, mz) > 0.05 &&
         !this.ui.isSettingsOpen() && this.realm.bouncecapFooting(this.hero) ? { x: this.hero.pos.x, z: this.hero.pos.z } : null;
@@ -15924,7 +15965,8 @@ var GlowcapGame = class {
         this.audio,
         this.particles,
         (x, z) => {
-          const scale = resinWalk ? 0.72 : capillaryWalk ? this.realm.capillaryWalkTurnScale(this.hero, x, z) : 1;
+          const scale = resinWalk ? 0.72 : capillaryWalk ? this.realm.capillaryWalkTurnScale(this.hero, x, z)
+            : screeWalk ? this.realm.screeUphillScale(this.hero, x, z) : 1;
           return this.realm.resolvePlayerPosition(
             scale === 1 ? x : this.hero.pos.x + (x - this.hero.pos.x) * scale,
             scale === 1 ? z : this.hero.pos.z + (z - this.hero.pos.z) * scale,
