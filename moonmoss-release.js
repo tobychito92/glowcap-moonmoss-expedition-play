@@ -6893,6 +6893,20 @@ var ChapterRealmEngine = class {
     }
     return false;
   }
+  capillaryWalkTurnScale(hero, endX, endZ) {
+    if (!this.active || this.currentZone?.id !== "21B" || this.currentZone.mechanic !== "ch21_capillary_cliffs" ||
+        this.zoneCompleted || this.relicClaimed || this.heroJumpArc || this.ride?.riding ||
+        !(hero.hp > 0) || hero.pos.y !== 0 || !(hero.moveBlend > 0.28)) return 1;
+    const { x, z } = hero.pos;
+    // Inset between the painted dry rock strips, with the full requested step on original support.
+    const moss = (u, v) => Math.abs(u) <= 3.5 && v >= -24.5 && v <= -1.15 && this.canStandAt(u, v);
+    if (!moss(x, z) || !moss(endX, endZ)) return 1;
+    const dx = endX - x, dz = endZ - z, len = Math.hypot(dx, dz);
+    if (!(len > 0) || !Number.isFinite(hero.facing)) return 1;
+    const alignment = (Math.sin(hero.facing) * dx + Math.cos(hero.facing) * dz) / len;
+    // Shorten only a sharp turn's existing requested step. Never add or redirect movement.
+    return 1 - 0.3 * Math.max(0, Math.min(1, (0.94 - alignment) / 0.94));
+  }
   saltCutDashEligible(hero, mx, mz) {
     if (!this.active || this.currentZone?.id !== "22A" || this.currentZone.mechanic !== "ch22_glasscrust_flats" ||
         !(hero.hp > 0) || hero.pos.y !== 0 || this.heroJumpArc || this.ride?.riding) return false;
@@ -15850,6 +15864,8 @@ var GlowcapGame = class {
       const hushZ = hushlight ? this.hero.pos.z : 0;
       const resinWalk = this.activeZoneId === "8A" && this.hero.dashTimer <= 0 &&
         this.hero.attackTimer <= 0 && this.realm.amberResinAt(this.hero);
+      const capillaryWalk = this.activeZoneId === "21B" && this.screen === "playing" &&
+        this.hero.dashTimer <= 0 && this.hero.attackTimer <= 0 && !this.ui.isSettingsOpen();
       // Observe only a real same-tick grounded footstep; never arm a loaded/landed/current overlap.
       const bounceFrom = this.activeZoneId === "8B" && this.screen === "playing" && Math.hypot(mx, mz) > 0.05 &&
         !this.ui.isSettingsOpen() && this.realm.bouncecapFooting(this.hero) ? { x: this.hero.pos.x, z: this.hero.pos.z } : null;
@@ -15861,11 +15877,14 @@ var GlowcapGame = class {
         this.world,
         this.audio,
         this.particles,
-        (x, z) => this.realm.resolvePlayerPosition(
-          resinWalk ? this.hero.pos.x + (x - this.hero.pos.x) * 0.72 : x,
-          resinWalk ? this.hero.pos.z + (z - this.hero.pos.z) * 0.72 : z,
-          this.activeZoneId === "15C" || this.activeZoneId === "3A" ? this.hero.pos.y : undefined
-        )
+        (x, z) => {
+          const scale = resinWalk ? 0.72 : capillaryWalk ? this.realm.capillaryWalkTurnScale(this.hero, x, z) : 1;
+          return this.realm.resolvePlayerPosition(
+            scale === 1 ? x : this.hero.pos.x + (x - this.hero.pos.x) * scale,
+            scale === 1 ? z : this.hero.pos.z + (z - this.hero.pos.z) * scale,
+            this.activeZoneId === "15C" || this.activeZoneId === "3A" ? this.hero.pos.y : undefined
+          );
+        }
       );
       const bounceTo = bounceFrom && this.realm.bouncecapFooting(this.hero) ? { x: this.hero.pos.x, z: this.hero.pos.z } : null;
       const hushTravel = hushlight ? Math.hypot(this.hero.pos.x - hushX, this.hero.pos.z - hushZ) : 0;
