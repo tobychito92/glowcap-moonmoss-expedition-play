@@ -1540,8 +1540,8 @@ var CHAPTERS_20_TO_23 = [
         mechanic: "ch22_glasscrust_flats",
         objectiveZh: "\u5206\u8FA8\u7C97\u9E7D\u810A\u3001\u6ED1\u7247\u8207\u4E7E\u786C\u9762\uFF0C\u5FAA Rib\uFF0FCut \u96D9\u8DEF\u7DDA\u62B5\u9054\u5317\u7AEF\u9E7D\u7891",
         objectiveEn: "Read salt ridges, slicks, and dry hardpan along the Rib and Cut routes",
-        hintZh: "\u897F\u5074\u7C97\u9E7D\u810A\uFF08Rib\uFF09\u7A69\u5065\u3001\u6771\u5074\u6ED1\u5207\u9053\uFF08Cut\uFF09\u75BE\u884C\uFF1B\u96D9\u7DDA\u532F\u805A\u9EDE\u4EAE\u9E7D\u7891",
-        hintEn: "West Rib route has firm grip, East Cut route slides fast; light both salt cairns",
+        hintZh: "西側粗鹽脊穩步通行；東側滑切道可沿直路衝得更遠。點亮兩座鹽碑。",
+        hintEn: "Walk the firm West Rib, or dash farther along the clear East Cut. Light both salt cairns.",
         rewardZh: "\u73BB\u7483\u9E7D\u6676",
         rewardEn: "Glasscrust Crystal"
       },
@@ -6892,6 +6892,30 @@ var ChapterRealmEngine = class {
     }
     return false;
   }
+  saltCutDashEligible(hero, mx, mz) {
+    if (!this.active || this.currentZone?.id !== "22A" || this.currentZone.mechanic !== "ch22_glasscrust_flats" ||
+        !(hero.hp > 0) || hero.pos.y !== 0 || this.heroJumpArc || this.ride?.riding) return false;
+    const magnitude = Math.hypot(mx, mz);
+    if (!Number.isFinite(magnitude) || magnitude <= .1 || Math.abs(mx) > Math.abs(mz) * .25) return false;
+    const shelves = this.walkRects.filter(r => r.active && r.surface === "ice" &&
+      r.minX === 3.5 && r.maxX === 11 && r.minZ === -29.5 && r.maxZ === 4.5);
+    if (shelves.length !== 1) return false;
+    const shelf = shelves[0], { x, z } = hero.pos;
+    // Bound the whole swept footprint, including the final stock <=50ms simulation tick.
+    const reach = 5.03, inset = .38;
+    const endX = x + mx / magnitude * reach, endZ = z + mz / magnitude * reach;
+    const interior = (u, v) => u >= shelf.minX + inset && u <= shelf.maxX - inset &&
+      v >= shelf.minZ + inset && v <= shelf.maxZ - inset && this.canStandAt(u, v);
+    if (!interior(x, z) || !interior(endX, endZ)) return false;
+    // Other floor at a connecting bridge/landing is intentionally ordinary Dash.
+    const pad = .26;
+    const loX = Math.min(x, endX) - pad, hiX = Math.max(x, endX) + pad;
+    const loZ = Math.min(z, endZ) - pad, hiZ = Math.max(z, endZ) + pad;
+    if (this.walkRects.some(r => r !== shelf && r.active && loX <= r.maxX &&
+        hiX >= r.minX && loZ <= r.maxZ && hiZ >= r.minZ)) return false;
+    return !this.walkCircles.some(c => c.active &&
+      Math.hypot(Math.max(loX - c.cx, 0, c.cx - hiX), Math.max(loZ - c.cz, 0, c.cz - hiZ)) <= c.radius);
+  }
   canStandAt(tx, tz, exceptBridge) {
     if (!this.pointInActiveWalkable(tx, tz, exceptBridge)) return false;
     const m = 0.26;
@@ -10181,6 +10205,7 @@ var HeroController = class {
   maxHp = 3;
   dashTimer = 0;
   dashCooldown = 0;
+  saltCutDash = false;
   dashDir = new THREE5.Vector3(0, 0, -1);
   invulnTimer = 0;
   attackTimer = 0;
@@ -10280,6 +10305,7 @@ var HeroController = class {
     this.hp = this.maxHp;
     this.dashTimer = 0;
     this.dashCooldown = 0;
+    this.saltCutDash = false;
     this.invulnTimer = 0.4;
     this.attackTimer = 0;
     this.attackCooldown = 0;
@@ -10297,7 +10323,7 @@ var HeroController = class {
     this.pulseRingMesh.visible = false;
     this.slashArcMesh.visible = false;
   }
-  startDash(moveX, moveZ, audio, particles) {
+  startDash(moveX, moveZ, audio, particles, saltCutDash = false) {
     if (this.dashCooldown > 0 || this.dashTimer > 0) return false;
     const len = Math.hypot(moveX, moveZ);
     if (len > 0.1) {
@@ -10308,6 +10334,7 @@ var HeroController = class {
     }
     this.dashTimer = 0.22;
     this.dashCooldown = 0.88;
+    this.saltCutDash = saltCutDash;
     audio.play("dash", 0.65);
     particles.burst(this.pos.x, 0.45, this.pos.z, 10, 6481376, 2.8, 1.4, 0.9, 0.38, 2);
     return true;
@@ -10350,7 +10377,7 @@ var HeroController = class {
     let speedMag = 0;
     if (this.dashTimer > 0) {
       this.dashTimer -= dt;
-      const dashSpeed = 15.5;
+      const dashSpeed = this.saltCutDash ? 18.6 : 15.5;
       const resolved = resolver(
         this.pos.x + this.dashDir.x * dashSpeed * dt,
         this.pos.z + this.dashDir.z * dashSpeed * dt
@@ -15524,7 +15551,9 @@ var GlowcapGame = class {
   doDash() {
     if (this.screen !== "playing" || this.ui.isDialogueVisible()) return;
     const { mx, mz } = this.getMovementInput();
-    this.hero.startDash(mx, mz, this.audio, this.particles);
+    const saltCutDash = this.activeZoneId === "22A" && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen() &&
+      this.realm.saltCutDashEligible(this.hero, mx, mz);
+    this.hero.startDash(mx, mz, this.audio, this.particles, saltCutDash);
   }
   doLanternPulse() {
     if (this.screen !== "playing" || this.ui.isDialogueVisible()) return;
