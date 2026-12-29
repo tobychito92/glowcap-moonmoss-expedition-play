@@ -4947,6 +4947,7 @@ var ChapterRealmEngine = class {
     else if (found.zone.id === "9B") this.cb.onToast(intro, 3.4, "moonmoss-9b-entry-toast");
     else if (found.zone.id === "22A") this.cb.onToast(intro, 3.4, "moonmoss-22a-entry-toast");
     else if (found.zone.id === "21B") this.cb.onToast(intro, 3.4, "moonmoss-21b-entry-toast");
+    else if (found.zone.id === "16C") this.cb.onToast(intro, 3.4, "moonmoss-16c-entry-toast");
     else this.cb.onToast(intro, 3.4);
     return true;
   }
@@ -7847,6 +7848,26 @@ var ChapterRealmEngine = class {
       r.riding && !r.braked && r.dockedAt === "moving" && r.dockPause <= 0 &&
       (r.dir === 1 || r.dir === -1) && r.reedTrimLeg === r.dir;
   }
+  paperTheatreMode(n, hero) {
+    if (this.currentZone?.id !== "16C" || this.currentZone.mechanic !== "ch16_pocket_citadel" ||
+        n.id !== "paper_theatre_opt" || n.kind !== "optional" || n.x !== 3.5 || n.z !== -4.5) return null;
+    const { x, y, z } = hero.pos;
+    if (!n.active || !n.mesh?.visible || !(hero.hp > 0) || y !== 0 ||
+        this.heroJumpArc || this.ride?.riding || !(Math.hypot(x - n.x, z - n.z) < 3.2) ||
+        !this.canStandAt(x, z) || (n.state !== 0 && n.state !== 1)) return "blocked";
+    if (n.state === 1) return "collected";
+    if (!Number.isFinite(this.heroScale) || this.heroScale < 0.55) return "blocked";
+    if (this.targetHeroScale !== 0.55) return "normal";
+    return this.heroScale <= 0.7 ? "tiny" : "shrinking";
+  }
+  paperTheatreCue(mode, lang) {
+    const en = lang === "en";
+    if (mode === "tiny") return en ? "Enter theatre" : "進入紙劇場";
+    if (mode === "normal") return en ? "Theatre needs Tiny" : "紙劇場需縮小";
+    if (mode === "shrinking") return en ? "Shrinking" : "正在縮小";
+    if (mode === "collected") return en ? "Theatre explored" : "紙劇場已探索";
+    return null;
+  }
   onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput, dewmirrorFresh = true, nurseryLang = "zh", loomFresh = true, reedInput) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
@@ -8082,6 +8103,25 @@ var ChapterRealmEngine = class {
       return true;
     }
     if (best.kind === "optional") {
+      const theatre = this.paperTheatreMode(best, hero);
+      if (theatre !== null) {
+        // Only the original Paper Theatre is once per room visit; leave other optional nodes and saves alone.
+        if (!loomFresh || theatre === "blocked") return true;
+        const en = nurseryLang === "en";
+        if (theatre !== "tiny") {
+          this.cb.onToast(theatre === "normal"
+            ? (en ? "Use the Buttoncap to shrink first." : "先用縮放鈕菇變成袖珍體型")
+            : theatre === "shrinking" ? (en ? "Wait until Tiny." : "等候縮成袖珍體型")
+            : (en ? "Already explored this visit" : "本次已探索紙劇場"), 1.8);
+          return true;
+        }
+        best.state = 1;
+        this.optionalDone = true;
+        this.audio.play("chest", 0.7);
+        this.cb.onScore(200);
+        this.cb.onToast(en ? "Paper Theatre explored (+200)" : "完成可選旁支：袖珍紙劇場 (+200分)", 2.2);
+        return true;
+      }
       if (this.currentZone.mechanic === "ch5_runoff_terraces" && this.runoffBedBit(best.id)) {
         if (this.zoneCompleted) return true;
         const valve = this.runoffBedValve(best.id);
@@ -9876,6 +9916,8 @@ var ChapterRealmEngine = class {
           contextPromptZh = this.currentZone.mechanic === "ch4_duskroot_heart" && n.kind === "lure"
             ? null
             : n.labelZh;
+          const theatre = this.paperTheatreMode(n, hero);
+          if (theatre !== null) contextPromptZh = this.paperTheatreCue(theatre, lang);
           if (ice) contextPromptZh = (lang === "en" ? "Crack ice " : "\u6572\u788E\u5835\u51B0 ") + ice;
           if (this.currentZone.id === "23B" && this.canPrepareVelvetwingBloom(hero, n)) {
             const mark = ["I", "II", "III"][this.velvetwingBloomIndex(n) - 1];
@@ -12218,6 +12260,7 @@ var GameUI = class {
           #hud.moonmoss-9b-entry-toast .hud-top,
           #hud.moonmoss-22a-entry-toast .hud-top,
           #hud.moonmoss-21b-entry-toast .hud-top,
+          #hud.moonmoss-16c-entry-toast .hud-top,
           #hud.moonmoss-14c-entry-toast .hud-top {
             position: relative;
           }
@@ -12228,6 +12271,7 @@ var GameUI = class {
           #hud.moonmoss-9b-entry-toast #toast-banner.visible,
           #hud.moonmoss-22a-entry-toast #toast-banner.visible,
           #hud.moonmoss-21b-entry-toast #toast-banner.visible,
+          #hud.moonmoss-16c-entry-toast #toast-banner.visible,
           #hud.moonmoss-14c-entry-toast #toast-banner.visible {
             --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
             position: absolute;
@@ -13059,7 +13103,7 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
-    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast");
+    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast");
     this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
@@ -13074,6 +13118,7 @@ var GameUI = class {
     this.hudEl.classList.toggle("moonmoss-9b-entry-toast", presentation === "moonmoss-9b-entry-toast");
     this.hudEl.classList.toggle("moonmoss-22a-entry-toast", presentation === "moonmoss-22a-entry-toast");
     this.hudEl.classList.toggle("moonmoss-21b-entry-toast", presentation === "moonmoss-21b-entry-toast");
+    this.hudEl.classList.toggle("moonmoss-16c-entry-toast", presentation === "moonmoss-16c-entry-toast");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -13132,7 +13177,7 @@ var GameUI = class {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
         this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
-        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast");
+        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast");
       }
     }
     if (opts.realmZoneTitle) {
@@ -15682,6 +15727,7 @@ var GlowcapGame = class {
       }
       if (this.activeZoneId === "10A") return this.realm.onInteract(this.hero, undefined, false, undefined, true, this.save.lang);
       if (this.activeZoneId === "20A") return this.realm.onInteract(this.hero, undefined, false, undefined, true, this.save.lang, newPress);
+      if (this.activeZoneId === "16C") return this.realm.onInteract(this.hero, undefined, false, undefined, true, this.save.lang, newPress);
       return this.realm.onInteract(this.hero);
     }
     const px = this.hero.pos.x;
