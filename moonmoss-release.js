@@ -7684,6 +7684,62 @@ var ChapterRealmEngine = class {
       id !== this.carryingItem && this.isMarketBasket(id) && this.isMarketBasket(this.carryingItem);
   }
 
+  marketBasketIdentity(n) {
+    if (this.currentZone?.id !== "5A" || this.currentZone.mechanic !== "ch5_pollenmarket" ||
+        !n || n.kind !== "pickup" || n.state !== 0 || !this.nodes.includes(n)) return null;
+    const spec = n.id === "mat_pollen" && n.x === -11.8 && n.z === -13.2 ? ["Pollen", "金蕊花粉", 16766556]
+      : n.id === "mat_berry" && n.x === 11.8 && n.z === -13.2 ? ["Berry", "青蜜果", 7137458]
+      : n.id === "mat_honey" && n.x === 0 && n.z === -3.5 ? ["Honey", "琥珀花蜜", 16754780] : null;
+    if (!spec || this.nodes.filter(v => v.kind === "pickup" && (v.id === n.id || (v.x === n.x && v.z === n.z))).length !== 1 ||
+        typeof n.active !== "boolean" || !n.mesh?.isGroup || n.mesh.parent !== this.root || n.mesh.visible !== n.active ||
+        n.mesh.position.x !== n.x || n.mesh.position.y !== 0 || n.mesh.position.z !== n.z ||
+        n.glowMat?.color?.getHex() !== spec[2] ||
+        n.mesh.children.filter(c => c.isMesh && c.material === n.glowMat && c.geometry?.type === "OctahedronGeometry" &&
+          c.geometry.parameters.radius === .36 && c.geometry.parameters.detail === 1 && c.position.y === 1.12).length !== 1) return null;
+    return spec;
+  }
+
+  marketReturnBasket(hero) {
+    if (!this.active || this.currentZone?.id !== "5A" || this.currentZone.mechanic !== "ch5_pollenmarket" ||
+        this.zoneCompleted || this.relicClaimed || this.mechanicReady || this.requiredCount !== 3 ||
+        !Number.isInteger(this.deliveredCount) || this.deliveredCount < 0 || this.deliveredCount >= 3 ||
+        !this.isMarketBasket(this.carryingItem) || (this.marketSecondItem !== null &&
+          (!this.isMarketBasket(this.marketSecondItem) || this.marketSecondItem === this.carryingItem)) ||
+        !(hero.hp > 0) || hero.pos.y !== 0 || this.heroJumpArc || this.ride?.riding ||
+        hero.dashTimer > 0 || hero.attackTimer > 0) return null;
+    const { x, z } = hero.pos;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || !this.canStandAt(x, z) ||
+        this.nodes.some(v => v.active && Math.hypot(x - v.x, z - v.z) < Math.max(3.2, v.radius))) return null;
+    const held = this.marketSecondItem === null ? [this.carryingItem] : [this.carryingItem, this.marketSecondItem];
+    const baskets = this.nodes.filter(n => this.isMarketBasket(n.id));
+    if (baskets.length !== 3 || new Set(baskets.map(n => n.id)).size !== 3 ||
+        !baskets.every(n => this.marketBasketIdentity(n)) ||
+        baskets.filter(n => !n.active).length !== this.deliveredCount + held.length ||
+        !held.every(id => baskets.some(n => n.id === id && !n.active))) return null;
+    const local = baskets.filter(n => held.includes(n.id) && !n.active && Math.hypot(x - n.x, z - n.z) < 3.2);
+    return local.length === 1 ? local[0] : null;
+  }
+
+  marketRestowCue(hero, lang) {
+    const n = this.marketReturnBasket(hero), spec = n && this.marketBasketIdentity(n);
+    if (!spec) return null;
+    return lang === "en" ? "Return " + spec[0].toLowerCase() : "放回" + spec[1];
+  }
+
+  restowMarketBasket(n, hero, lang) {
+    if (this.marketReturnBasket(hero) !== n) return false;
+    const spec = this.marketBasketIdentity(n);
+    if (!spec) return false;
+    // Restore only the deliberately selected held basket to its original stand.
+    // When returning the first load, the actual remaining second load becomes primary.
+    if (this.carryingItem === n.id) this.carryingItem = this.marketSecondItem;
+    this.marketSecondItem = null;
+    n.active = true;
+    n.mesh.visible = true;
+    this.cb.onToast(lang === "en" ? spec[0] + " returned" : "已放回" + spec[1], 1.8);
+    return true;
+  }
+
   marketCarryHint(lang) {
     const en = lang === "en";
     if (this.zoneCompleted) return en ? "Market tallied" : "\u5E02\u96C6\u5DF2\u4EA4\u6536";
@@ -7974,6 +8030,8 @@ var ChapterRealmEngine = class {
       }
     }
     if (!best) {
+      const basket = this.marketReturnBasket(hero);
+      if (basket) return loomFresh ? this.restowMarketBasket(basket, hero, nurseryLang) : true;
       const rack = forgeInput?.fresh ? this.forgeReturnRack(hero) : null;
       if (rack) {
         this.carryingItem = null;
@@ -8040,6 +8098,9 @@ var ChapterRealmEngine = class {
       return true;
     }
     if (best.kind === "pickup") {
+      // Market restow restores the original pickup. A held F must not immediately re-pick it.
+      if (this.currentZone.id === "5A" && this.currentZone.mechanic === "ch5_pollenmarket" &&
+          this.isMarketBasket(best.id) && !loomFresh) return true;
       if (this.carryingItem) {
         if (this.sproutLoomReadyPair(best, hero)) {
           if (!loomFresh) return true;
@@ -8071,6 +8132,8 @@ var ChapterRealmEngine = class {
       return true;
     }
     if (best.kind === "dropoff") {
+      if (this.currentZone.id === "5A" && this.currentZone.mechanic === "ch5_pollenmarket" &&
+          best.id === "market_desk" && best.x === 0 && best.z === -23.5 && !loomFresh) return true;
       if (!this.carryingItem) {
         this.cb.onToast("\u8ACB\u5148\u53D6\u56DE\u6307\u5B9A\u7269\u54C1\u518D\u56DE\u4F86\u4EA4\u4ED8\uFF01", 1.8);
         return true;
@@ -10136,6 +10199,9 @@ var ChapterRealmEngine = class {
           }
           if (cloudStacks) cloudClose = n.id === "bind_1" || n.id === "bind_2" ? n : null;
         }
+      }
+      if (this.currentZone.id === "5A" && !hasOriginalTarget) {
+        contextPromptZh = this.marketRestowCue(hero, lang);
       }
       if (this.currentZone.id === "4B" && !hasOriginalTarget) {
         const rack = this.forgeReturnRack(hero);
@@ -15896,6 +15962,10 @@ var GlowcapGame = class {
           this.doLanternPulse();
           return this.hero.lanternCooldown > 0;
         });
+      }
+      if (this.activeZoneId === "5A") {
+        const fresh = newPress && this.screen === "playing" && !this.ui.isDialogueVisible() && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
+        return this.realm.onInteract(this.hero, undefined, false, undefined, true, this.save.lang, fresh);
       }
       if (this.activeZoneId === "4C") {
         const fresh = newPress && this.screen === "playing" && !this.ui.isDialogueVisible() && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
