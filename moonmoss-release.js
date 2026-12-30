@@ -8240,13 +8240,42 @@ var ChapterRealmEngine = class {
       Number.isFinite(n.meta?.jumpX) && Number.isFinite(n.meta?.jumpZ) && this.canStandAt(n.meta.jumpX, n.meta.jumpZ));
     if (cap) this.triggerJumpPad(cap, hero);
   }
+  sailcapFirstLandingX(node, hero) {
+    if (!this.active || this.currentZone?.id !== "19C" || this.currentZone.mechanic !== "ch19_sailcap_skies" ||
+        this.zoneCompleted || this.relicClaimed || this.heroJumpArc || this.ride?.riding ||
+        !node?.active || !node.mesh?.visible || node.kind !== "pad" || node.id !== "updraft_1" ||
+        node.x !== -3.2 || node.z !== 3.5 || node.meta?.jumpX !== 5 || node.meta?.jumpZ !== -15.5 ||
+        this.nodes.filter(n => n.id === "updraft_1").length !== 1 || !this.nodes.includes(node) ||
+        !Number.isFinite(hero?.hp) || hero.hp <= 0 || hero.pos?.y !== 0 ||
+        hero.dashTimer > 0 || hero.attackTimer > 0) return null;
+    const {x, z} = hero.pos;
+    if (![x, z].every(Number.isFinite) || Math.hypot(x - node.x, z - node.z) >= 3.2 ||
+        Math.hypot(x + 5, z - 6.5) + .26 > 5 || !this.canStandAt(x, z) ||
+        this.nodes.some(n => n !== node && n.active &&
+          Math.hypot(x - n.x, z - n.z) < Math.max(3.2, n.radius ?? 0))) return null;
+    // Only the exact original starting circle and destination island, with full supported feet.
+    const start = this.walkCircles.filter(c => c.active && c.cx === -5 && c.cz === 6.5 && c.radius === 5);
+    const land = this.walkCircles.filter(c => c.active && c.cx === 5 && c.cz === -15.5 && c.radius === 5.8);
+    if (start.length !== 1 || land.length !== 1) return null;
+    const landingX = x <= node.x - .8 ? 3 : x >= node.x + .8 ? 7 : 5;
+    return Math.abs(landingX - 5) + .26 <= land[0].radius && this.canStandAt(landingX, -15.5) ? landingX : null;
+  }
+
+  sailcapLandingCue(landingX, lang) {
+    const en = lang === "en";
+    return landingX === 3 ? (en ? "Left landing · High knot" : "左側落點 · 高繩結")
+      : landingX === 7 ? (en ? "Right landing · Low knot" : "右側落點 · 低繩結")
+      : (en ? "Center landing · Move to choose" : "中央落點 · 左右移位選側");
+  }
+
   triggerJumpPad(best, hero) {
     if (!this.currentZone || this.heroJumpArc || best.meta?.jumpZ === void 0) return;
     if (best.meta.requireTiny && this.heroScale > 0.7) {
       this.cb.onToast("\u9AD4\u578B\u904E\u5927\uFF01\u8ACB\u5148\u5728\u7E2E\u653E\u9215\u83C7\u5207\u63DB\u70BA\u8896\u73CD\u9AD4\u578B (0.55x)", 2.2);
       return;
     }
-    const jx = Number(best.meta.jumpX ?? 0);
+    const sailcapLanding = this.sailcapFirstLandingX(best, hero);
+    const jx = sailcapLanding ?? Number(best.meta.jumpX ?? 0);
     const jz = Number(best.meta.jumpZ);
     const mech = this.currentZone.mechanic;
     let propMesh;
@@ -9953,6 +9982,8 @@ var ChapterRealmEngine = class {
           contextPromptZh = this.currentZone.mechanic === "ch4_duskroot_heart" && n.kind === "lure"
             ? null
             : n.labelZh;
+          const sailcapLanding = this.sailcapFirstLandingX(n, hero);
+          if (sailcapLanding !== null) contextPromptZh = this.sailcapLandingCue(sailcapLanding, lang);
           const theatre = this.paperTheatreMode(n, hero);
           if (theatre !== null) contextPromptZh = this.paperTheatreCue(theatre, lang);
           if (ice) contextPromptZh = (lang === "en" ? "Crack ice " : "\u6572\u788E\u5835\u51B0 ") + ice;
