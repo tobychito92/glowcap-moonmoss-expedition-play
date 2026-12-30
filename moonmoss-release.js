@@ -7530,7 +7530,7 @@ var ChapterRealmEngine = class {
     const px = hero.pos.x;
     const pz = hero.pos.z;
     const range = 7.2;
-    let handled = spentCharge && (this.tryLightFireflyMud(hero) || this.tryDewmirrorPadReplay(hero));
+    let handled = spentCharge && (this.tryForgeQuench(hero, petalLang) || this.tryLightFireflyMud(hero) || this.tryDewmirrorPadReplay(hero));
     const skitter = spentCharge && this.currentZone.id === "2A" && this.moonwaterSkitterCounter(hero);
     if (skitter) {
       skitter.windup = 0;
@@ -9340,6 +9340,7 @@ var ChapterRealmEngine = class {
         h.active = this.currentZone.mechanic === "ch4_amber_forge" && h.maxX < 0
           ? this.forgeVentPhase(h) >= 3.4
           : !this.heatSafe;
+        if (this.currentZone.id === "4B" && this.forgeQuenchActive(h)) h.active = false;
         h.mesh.material.opacity = h.active ? 0.48 : 0.1;
         if (this.currentZone.mechanic !== "ch4_amber_forge") {
           this.customStatusZh = this.heatSafe ? "\u935B\u7210\u51B7\u537B\u7A97\uFF1A\u5FEB\u904B\u9001\u71B1\u576F\uFF01" : "\u9AD8\u6EAB\u5674\u767C\uFF1A\u66AB\u505C\u65BC\u5B89\u5168\u53F0\uFF01";
@@ -9691,6 +9692,47 @@ var ChapterRealmEngine = class {
     return null;
   }
 
+  forgeVentAuthored(h) {
+    if (!this.active || this.currentZone?.id !== "4B" || this.currentZone.mechanic !== "ch4_amber_forge" ||
+        this.zoneCompleted || this.relicClaimed || this.mechanicReady || h?.kind !== "heat" || !this.hazards.includes(h)) return false;
+    const w = h.minX === -10.5 && h.maxX === -3.8 && h.minZ === -21 && h.maxZ === -14.5;
+    const e = h.minX === 3.8 && h.maxX === 10.5 && h.minZ === -11.5 && h.maxZ === -4.5;
+    return (w || e) && this.hazards.filter(v => v.kind === "heat" && v.minX === h.minX && v.maxX === h.maxX && v.minZ === h.minZ && v.maxZ === h.maxZ).length === 1 &&
+      h.mesh?.parent === this.root && h.mesh.visible && h.mesh.geometry?.type === "PlaneGeometry" &&
+      h.mesh.geometry.parameters.width === h.maxX - h.minX && h.mesh.geometry.parameters.height === h.maxZ - h.minZ &&
+      h.mesh.position.x === (h.minX + h.maxX) * .5 && h.mesh.position.z === (h.minZ + h.maxZ) * .5 &&
+      h.mesh.position.y === .115 && h.mesh.rotation.x === -Math.PI / 2 && h.mesh.material?.color?.getHex() === 16734756;
+  }
+
+  forgeQuenchActive(h) {
+    return this.forgeVentAuthored(h) && this.forgeVentPhase(h) >= 3.4 && Number.isFinite(h.forgeQuenchUntil) &&
+      this.elapsed < h.forgeQuenchUntil && h.forgeQuenchCycle === Math.floor((this.elapsed + (h.maxX < 0 ? 3 : 0)) / 6);
+  }
+
+  forgeQuenchTarget(hero) {
+    if (!(hero.hp > 0) || hero.pos.y !== 0 || this.heroJumpArc || this.ride?.riding ||
+        hero.dashTimer > 0 || hero.attackTimer > 0 || !this.canStandAt(hero.pos.x, hero.pos.z)) return null;
+    const {x, z} = hero.pos;
+    const targets = this.hazards.filter(h => this.forgeVentAuthored(h) && h.active && this.forgeVentPhase(h) >= 3.4 &&
+        h.forgeQuenchCycle !== Math.floor((this.elapsed + (h.maxX < 0 ? 3 : 0)) / 6) &&
+        x >= h.minX + .38 && x <= h.maxX - .38 &&
+        ((z >= h.maxZ + .26 && z <= h.maxZ + 3.2) || (z <= h.minZ - .26 && z >= h.minZ - 3.2)));
+    return targets.length === 1 ? targets[0] : null;
+  }
+
+  tryForgeQuench(hero, lang) {
+    if (this.currentZone?.id !== "4B" || !Number.isFinite(hero.lanternCooldown) || hero.lanternCooldown <= 0) return false;
+    const h = this.forgeQuenchTarget(hero);
+    if (!h) return false;
+    const west = h.maxX < 0, cycle = Math.floor((this.elapsed + (west ? 3 : 0)) / 6);
+    h.forgeQuenchUntil = Math.min(this.elapsed + 1.2, (cycle + 1) * 6 - (west ? 3 : 0));
+    h.forgeQuenchCycle = cycle;
+    h.active = false;
+    h.mesh.material.opacity = .1;
+    this.cb.onToast(lang === "en" ? (west ? "West" : "East") + " vent quenched" : (west ? "西" : "東") + "槽短暫冷卻", 1.2);
+    return true;
+  }
+
   forgeVentPhase(vent) {
     const phase = this.elapsed % 6;
     return vent.maxX < 0 ? (phase + 3) % 6 : phase;
@@ -9709,6 +9751,8 @@ var ChapterRealmEngine = class {
         if (west ? x > -3.5 : x < 3.5) continue;
         const dz = Math.max(vent.minZ - z, 0, z - vent.maxZ);
         if (dz > 3.2) continue;
+        if (this.forgeQuenchActive(vent)) return en ? (west ? "West" : "East") + " vent quenched" : (west ? "西" : "東") + "槽短暫冷卻";
+        if (hero.lanternCooldown <= 0 && this.forgeQuenchTarget(hero) === vent) return en ? (west ? "West" : "East") + " hot · Lantern quench" : (west ? "西" : "東") + "槽噴熱 · 提燈冷卻";
         const soon = !vent.active && this.forgeVentPhase(vent) >= 2.15;
         if (en) return (west ? "West" : "East") + (vent.active ? " vent hot" : soon ? " heat soon" : " vent cool");
         return (west ? "\u897F" : "\u6771") + "\u69FD" + (vent.active ? "\u5674\u71B1" : soon ? "\u5FEB\u8F49\u71B1" : "\u51B7\u537B");
@@ -15705,7 +15749,7 @@ var GlowcapGame = class {
     this.ui.notifyAction("lantern");
     if (this.activeZoneId !== "1") {
       if (this.activeZoneId === "2A" || this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "10B" || this.activeZoneId === "11A") this.realm.onLanternPulse(this.hero, true);
-      else if (this.activeZoneId === "18B") this.realm.onLanternPulse(this.hero, true, null, this.save.lang);
+      else if (this.activeZoneId === "18B" || this.activeZoneId === "4B") this.realm.onLanternPulse(this.hero, true, null, this.save.lang);
       else this.realm.onLanternPulse(this.hero);
       return;
     }
