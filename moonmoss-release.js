@@ -1421,8 +1421,8 @@ var CHAPTERS_20_TO_23 = [
         mechanic: "ch20_domino_fronds",
         objectiveZh: "\u4F9D\u8449\u8072\u8207\u4EAE\u7D0B\u6B21\u5E8F\u5F15\u5C0E\u4E09\u7247\u9AA8\u724C\u8449\u5E8F\uFF0C\u932F\u8AA4\u53EF\u5B89\u5168\u56DE\u9000\u91CD\u8A66",
         objectiveEn: "Trigger the domino fronds in audio+visual order; undoable on mistake",
-        hintZh: "\u89C0\u5BDF\u4EAE\u8D77\u9806\u5E8F\u4E26\u4F34\u96A8\u8449\u97F3\u4F9D 1\u21922\u21923 \u6572\u64CA\u6216\u63D0\u71C8\u89F8\u767C\uFF0C\u89E3\u9396\u9AA8\u724C\u8449\u9053",
-        hintEn: "Follow the glowing & audible frond order 1\u21922\u21923; resets safely on miss",
+        hintZh: "\u89C0\u5BDF\u4EAE\u8D77\u9806\u5E8F\u4E26\u4F34\u96A8\u8449\u97F3\u4F9D I\u2192III\u2192II\u2192III \u6572\u64CA\u6216\u63D0\u71C8\u89F8\u767C\uFF0C\u89E3\u9396\u9AA8\u724C\u8449\u9053",
+        hintEn: "Follow the glowing & audible frond order I\u2192III\u2192II\u2192III; resets safely on miss",
         rewardZh: "\u8449\u5E8F\u9AA8\u724C\u5370",
         rewardEn: "Domino Frond Crest"
       },
@@ -4949,6 +4949,7 @@ var ChapterRealmEngine = class {
     else if (found.zone.id === "21B") this.cb.onToast(intro, 3.4, "moonmoss-21b-entry-toast");
     else if (found.zone.id === "16C") this.cb.onToast(intro, 3.4, "moonmoss-16c-entry-toast");
     else if (found.zone.id === "17C") this.cb.onToast(intro, 3.4, "moonmoss-17c-entry-toast");
+    else if (found.zone.id === "20B") this.cb.onToast(intro, 3.4, "moonmoss-20b-entry-toast");
     else this.cb.onToast(intro, 3.4);
     return true;
   }
@@ -12297,6 +12298,7 @@ var GameUI = class {
           #hud.moonmoss-21b-entry-toast .hud-top,
           #hud.moonmoss-16c-entry-toast .hud-top,
           #hud.moonmoss-17c-entry-toast .hud-top,
+          #hud.moonmoss-20b-entry-toast .hud-top,
           #hud.moonmoss-14c-entry-toast .hud-top {
             position: relative;
           }
@@ -12309,6 +12311,7 @@ var GameUI = class {
           #hud.moonmoss-21b-entry-toast #toast-banner.visible,
           #hud.moonmoss-16c-entry-toast #toast-banner.visible,
           #hud.moonmoss-17c-entry-toast #toast-banner.visible,
+          #hud.moonmoss-20b-entry-toast #toast-banner.visible,
           #hud.moonmoss-14c-entry-toast #toast-banner.visible {
             --moonmoss-toast-safe: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
             position: absolute;
@@ -13140,7 +13143,7 @@ var GameUI = class {
     });
   }
   showToast(key, duration = 2.4) {
-    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast", "moonmoss-17c-entry-toast");
+    this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast", "moonmoss-17c-entry-toast", "moonmoss-20b-entry-toast");
     this.toastEl.classList.remove("moonmoss-3b-first-span-note");
     this.toastEl.textContent = t(this.lang, key);
     this.toastEl.classList.add("visible");
@@ -13157,6 +13160,7 @@ var GameUI = class {
     this.hudEl.classList.toggle("moonmoss-21b-entry-toast", presentation === "moonmoss-21b-entry-toast");
     this.hudEl.classList.toggle("moonmoss-16c-entry-toast", presentation === "moonmoss-16c-entry-toast");
     this.hudEl.classList.toggle("moonmoss-17c-entry-toast", presentation === "moonmoss-17c-entry-toast");
+    this.hudEl.classList.toggle("moonmoss-20b-entry-toast", presentation === "moonmoss-20b-entry-toast");
     this.toastEl.textContent = text;
     this.toastEl.classList.add("visible");
     this.toastTimer = duration;
@@ -13215,7 +13219,7 @@ var GameUI = class {
       this.toastTimer -= opts.dt;
       if (this.toastTimer <= 0) {
         this.toastEl.classList.remove("visible", "moonmoss-3b-first-span-note");
-        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast", "moonmoss-17c-entry-toast");
+        this.hudEl.classList.remove("moonmoss-8b-entry-toast", "moonmoss-14c-entry-toast", "moonmoss-12b-entry-toast", "moonmoss-18b-entry-toast", "moonmoss-9b-entry-toast", "moonmoss-22a-entry-toast", "moonmoss-21b-entry-toast", "moonmoss-16c-entry-toast", "moonmoss-17c-entry-toast", "moonmoss-20b-entry-toast");
       }
     }
     if (opts.realmZoneTitle) {
