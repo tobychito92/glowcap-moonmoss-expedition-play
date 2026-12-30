@@ -7905,7 +7905,7 @@ var ChapterRealmEngine = class {
     if (mode === "collected") return en ? "Theatre explored" : "紙劇場已探索";
     return null;
   }
-  onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput, dewmirrorFresh = true, nurseryLang = "zh", loomFresh = true, reedInput) {
+  onInteract(hero, chargedPulse, archiveBraceAllowed = false, forgeInput, dewmirrorFresh = true, nurseryLang = "zh", loomFresh = true, reedInput, duskInput) {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
@@ -7986,6 +7986,9 @@ var ChapterRealmEngine = class {
       if (!archiveBraceAllowed || !this.archiveFootBraceEligible(hero)) return false;
       this.archiveFootBraceCycle = Math.floor(this.elapsed / 6);
       return true;
+    }
+    if (best.kind === "lure" && this.currentZone.id === "4C" && this.currentZone.mechanic === "ch4_duskroot_heart") {
+      return this.tryDuskLocalBloom(best, hero, duskInput);
     }
     if (best.kind === "prism" && best.id === "tide_prism" && this.currentZone.mechanic === "ch6_tideglass_reliquary") {
       return this.canFocusTideglassPrism(hero, best) && (chargedPulse?.() ?? false);
@@ -9683,8 +9686,63 @@ var ChapterRealmEngine = class {
       }
     }
   }
+  duskLocalBloomGuard(n, hero) {
+    if (!this.active || this.currentZone?.id !== "4C" || this.currentZone.mechanic !== "ch4_duskroot_heart" ||
+        this.zoneCompleted || this.relicClaimed || this.mechanicReady || !n?.active || n.kind !== "lure" ||
+        n.state !== 0 || !this.nodes.includes(n) || !(hero.hp > 0) || hero.pos.y !== 0 ||
+        this.heroJumpArc || this.ride?.riding || hero.dashTimer > 0 || hero.attackTimer > 0) return null;
+    const west = n.id === "lure_w" && n.x === -9.5 && n.z === -10.5;
+    const east = n.id === "lure_e" && n.x === 9.5 && n.z === -18.5;
+    const {x, z} = hero.pos;
+    if ((!west && !east) || !Number.isFinite(x) || !Number.isFinite(z) ||
+        (west ? x >= -6.5 : x <= 6.5) || Math.hypot(x - n.x, z - n.z) >= 3.2 || !this.canStandAt(x, z) ||
+        this.nodes.filter(v => v.kind === "lure" && (v.id === n.id || (v.x === n.x && v.z === n.z))).length !== 1 ||
+        !n.mesh?.isGroup || !n.mesh.visible || n.mesh.parent !== this.root ||
+        n.mesh.position.x !== n.x || n.mesh.position.y !== 0 || n.mesh.position.z !== n.z ||
+        n.glowMat?.color?.getHex() !== 16752324 ||
+        n.mesh.children.filter(m => m.isMesh && m.visible && m.material === n.glowMat &&
+          m.geometry?.type === "DodecahedronGeometry" && m.geometry.parameters.radius === .52 &&
+          m.geometry.parameters.detail === 1 && m.position.y === 1.08).length !== 1) return null;
+    const id = west ? "dusk_guard_1" : "dusk_guard_2";
+    const actors = this.enemies.filter(e => e.id === id);
+    const e = actors.length === 1 ? actors[0] : null;
+    if (!e?.alive || !(e.hp > 0) || e.optional !== false || e.homeX !== (west ? -9.2 : 9.2) ||
+        e.homeZ !== (west ? -19.5 : -9.5) || !e.group?.visible || e.group.parent !== this.root ||
+        !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z) ||
+        (west ? e.pos.x > -6.5 : e.pos.x < 6.5) || Math.hypot(e.pos.x - n.x, e.pos.z - n.z) >= 12 ||
+        !this.pointInActiveWalkable(e.pos.x, e.pos.z) || !Number.isFinite(e.luredTimer) || e.luredTimer > 0 ||
+        e.duskBloomShieldPending || e.windup > 0) return null;
+    return e;
+  }
+
+  duskLocalBloomCue(n, hero, lang) {
+    if (!this.duskLocalBloomGuard(n, hero)) return null;
+    return lang === "en" ? (n.id === "lure_w" ? "Wake West bloom" : "Wake East bloom")
+      : (n.id === "lure_w" ? "喚醒西花" : "喚醒東花");
+  }
+
+  tryDuskLocalBloom(n, hero, input) {
+    if (!input?.fresh) return false;
+    const e = this.duskLocalBloomGuard(n, hero);
+    if (!e) return false;
+    // The close action is not a Lantern pulse: only this original same-flank guard
+    // receives the original lure; its shield can drop only on the original arrival update.
+    e.luredTimer = 6.5;
+    e.lureTargetX = n.x;
+    e.lureTargetZ = n.z;
+    e.duskBloomShieldPending = e.shielded && this.pointInActiveWalkable(e.pos.x, e.pos.z);
+    this.audio.play("shrine", .6);
+    this.particles.burst(n.x, 1.2, n.z, 20, 16752324, 4, 2.5, 1, .55, 2);
+    this.cb.onToast(input.lang === "en" ? (n.id === "lure_w" ? "West bloom awake · Flank now" : "East bloom awake · Flank now")
+      : (n.id === "lure_w" ? "西花已喚醒 · 走側面" : "東花已喚醒 · 走側面"), 2.4);
+    return true;
+  }
+
   duskBloomHint(hero, lang) {
     const en = lang === "en";
+    if (this.currentZone.id === "4C" && this.nodes.some(n => this.duskLocalBloomGuard(n, hero))) {
+      return en ? "Interact close · Lantern from afar" : "近距互動 · 遠距提燈";
+    }
     for (const n of this.nodes) {
       if (!n.active || n.kind !== "lure" || Math.hypot(hero.pos.x - n.x, hero.pos.z - n.z) > 7.2) continue;
       return hero.lanternCooldown > 0 ? (en ? "Lantern cooling" : "\u63D0\u71C8\u51B7\u537B\u4E2D") : (en ? "Use Lantern on bloom" : "\u7528\u63D0\u71C8\u559A\u82B1");
@@ -10024,7 +10082,7 @@ var ChapterRealmEngine = class {
           bestDist = d;
           hasOriginalTarget = true;
           contextPromptZh = this.currentZone.mechanic === "ch4_duskroot_heart" && n.kind === "lure"
-            ? null
+            ? (this.currentZone.id === "4C" ? this.duskLocalBloomCue(n, hero, lang) : null)
             : n.labelZh;
           const sailcapLanding = this.sailcapFirstLandingX(n, hero);
           if (sailcapLanding !== null) contextPromptZh = this.sailcapLandingCue(sailcapLanding, lang);
@@ -15838,6 +15896,10 @@ var GlowcapGame = class {
           this.doLanternPulse();
           return this.hero.lanternCooldown > 0;
         });
+      }
+      if (this.activeZoneId === "4C") {
+        const fresh = newPress && this.screen === "playing" && !this.ui.isDialogueVisible() && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
+        return this.realm.onInteract(this.hero, undefined, false, undefined, true, "zh", true, undefined, { fresh, lang: this.save.lang });
       }
       if (this.activeZoneId === "4B") {
         const fresh = newPress && this.screen === "playing" && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
