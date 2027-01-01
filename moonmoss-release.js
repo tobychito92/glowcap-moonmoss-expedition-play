@@ -6507,8 +6507,8 @@ var ChapterRealmEngine = class {
         this.addWalkCircle(8.5, -15, 5.4, p.ground, { trimColor: p.path, style: "island" });
         this.addWalkDeck(-6, 6, -29, 4.5, p.ground, { trimColor: p.path });
         this.requiredCount = 2;
-        this.addInteractiveNode("sheep_1", "pickup", -8.5, -9, 16777215, "\u8D70\u5931\u9732\u8E44\u7F8A I\uFF08\u6309 F \u5F15\u56DE\u7F8A\u6B04\uFF09", { shape: "flower", active: !this.zoneCompleted });
-        this.addInteractiveNode("sheep_2", "pickup", 8.5, -15, 16777215, "\u8D70\u5931\u9732\u8E44\u7F8A II\uFF08\u6309 F \u5F15\u56DE\u7F8A\u6B04\uFF09", { shape: "flower", active: !this.zoneCompleted });
+        this.addInteractiveNode("sheep_1", "pickup", -8.5, -9, 16777215, "\u8D70\u5931\u9732\u8E44\u7F8A I\uFF08\u6309 F\uFF0FE \u5F15\u56DE\u7F8A\u6B04\uFF09", { shape: "flower", active: !this.zoneCompleted });
+        this.addInteractiveNode("sheep_2", "pickup", 8.5, -15, 16777215, "\u8D70\u5931\u9732\u8E44\u7F8A II\uFF08\u6309 F\uFF0FE \u5F15\u56DE\u7F8A\u6B04\uFF09", { shape: "flower", active: !this.zoneCompleted });
         this.addInteractiveNode("sheep_pen", "dropoff", 0, -24.5, 16770155, "\u7267\u5761\u7F8A\u6B04\uFF08\u5F15\u56DE\u5169\u96BB\u9732\u8E44\u7F8A\uFF09", { shape: "pad" });
         this.addOptionalEnemy("glen_wolf", "\u5761\u5730\u91CE\u72FC", -3.8, -19.5, { style: "slime", hp: 2, optional: true });
         break;
@@ -7525,12 +7525,84 @@ var ChapterRealmEngine = class {
     return skitter && this.canStandAt(x, z) ? skitter : null;
   }
 
+  dewhoofDryCallRoute(hero, n) {
+    const x = hero.pos.x, z = hero.pos.z, dx = n.x - x, dz = n.z - z;
+    if (!this.canStandAt(x, z) || !this.canStandAt(n.x, n.z)) return false;
+    const len2 = dx * dx + dz * dz;
+    if (len2 === 0) return true;
+    // Prove each original full-body probe's uninterrupted support along the straight visible call.
+    // Same active rectangles/circles, .08 edge epsilon and .26 body probes as the original solver.
+    const m = 0.26, d = m * 0.7071, eps = 0.08;
+    const offsets = [[0, 0], [m, 0], [-m, 0], [0, m], [0, -m], [d, d], [d, -d], [-d, d], [-d, -d]];
+    for (const [ox, oz] of offsets) {
+      const ax = x + ox, az = z + oz, intervals = [];
+      for (const r of this.walkRects) {
+        if (!r.active) continue;
+        let lo = 0, hi = 1;
+        for (const [start, delta, min, max] of [[ax, dx, r.minX - eps, r.maxX + eps], [az, dz, r.minZ - eps, r.maxZ + eps]]) {
+          if (delta === 0) {
+            if (start < min || start > max) { lo = 1; hi = 0; break; }
+          } else {
+            const a = (min - start) / delta, b = (max - start) / delta;
+            lo = Math.max(lo, Math.min(a, b)); hi = Math.min(hi, Math.max(a, b));
+            if (lo > hi) break;
+          }
+        }
+        if (lo <= hi) intervals.push([lo, hi]);
+      }
+      for (const c of this.walkCircles) {
+        if (!c.active) continue;
+        const qx = ax - c.cx, qz = az - c.cz, r = c.radius + eps;
+        const b = 2 * (qx * dx + qz * dz), v = qx * qx + qz * qz - r * r;
+        const discriminant = b * b - 4 * len2 * v;
+        if (discriminant < 0) continue;
+        const a = Math.sqrt(discriminant);
+        const lo = Math.max(0, (-b - a) / (2 * len2)), hi = Math.min(1, (-b + a) / (2 * len2));
+        if (lo <= hi) intervals.push([lo, hi]);
+      }
+      intervals.sort((a, b) => a[0] - b[0]);
+      let covered = 0;
+      for (const [lo, hi] of intervals) {
+        if (lo > covered + 1e-9) break;
+        covered = Math.max(covered, hi);
+        if (covered >= 1 - 1e-9) break;
+      }
+      if (covered < 1 - 1e-9) return false;
+    }
+    return true;
+  }
+
+  tryDewhoofLanternCall(hero) {
+    if (!this.active || this.currentZone?.id !== "19B" || this.currentZone.mechanic !== "ch19_dewhoof_glen" ||
+        this.zoneCompleted || this.relicClaimed || this.carryingItem || this.deliveredCount >= this.requiredCount ||
+        !hero || !(hero.hp > 0) || this.heroJumpArc || this.ride?.riding || hero.dashTimer > 0 || hero.attackTimer > 0 ||
+        !Number.isFinite(hero.lanternCooldown) || hero.lanternCooldown <= 0 ||
+        !Number.isFinite(hero.pos.x) || !Number.isFinite(hero.pos.z) || hero.pos.y !== 0) return false;
+    let target = null, nearest = Infinity;
+    for (const n of this.nodes) {
+      if (n.kind !== "pickup" || !n.active || !n.mesh?.visible || n.state !== 0 ||
+          !((n.id === "sheep_1" && n.x === -8.5 && n.z === -9) || (n.id === "sheep_2" && n.x === 8.5 && n.z === -15)) ||
+          this.nodes.some(other => other !== n && other.id === n.id)) continue;
+      const dist = Math.hypot(hero.pos.x - n.x, hero.pos.z - n.z);
+      if (dist <= 7.2 && dist < nearest && this.dewhoofDryCallRoute(hero, n)) { target = n; nearest = dist; }
+    }
+    if (!target) return false;
+    // Same original carried-item state, pickup sound and cue as nearby F. Only F at the pen delivers.
+    this.carryingItem = target.id;
+    target.active = false;
+    target.mesh.visible = false;
+    this.audio.play("chest", 0.7);
+    this.cb.onToast(`\u5DF2\u62FE\u53D6\uFF1A${target.labelZh.split("\uFF08")[0]}`, 2);
+    return true;
+  }
+
   onLanternPulse(hero, spentCharge = false, preparedBloom = null, petalLang = "zh") {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
     const range = 7.2;
     let handled = spentCharge && (this.tryForgeQuench(hero, petalLang) || this.tryLightFireflyMud(hero) || this.tryDewmirrorPadReplay(hero));
+    if (spentCharge && this.tryDewhoofLanternCall(hero)) handled = true;
     const skitter = spentCharge && this.currentZone.id === "2A" && this.moonwaterSkitterCounter(hero);
     if (skitter) {
       skitter.windup = 0;
@@ -15886,7 +15958,7 @@ var GlowcapGame = class {
     if (!this.hero.triggerLanternPulse(this.audio, this.particles)) return;
     this.ui.notifyAction("lantern");
     if (this.activeZoneId !== "1") {
-      if (this.activeZoneId === "2A" || this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "10B" || this.activeZoneId === "11A") this.realm.onLanternPulse(this.hero, true);
+      if (this.activeZoneId === "2A" || this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "10B" || this.activeZoneId === "11A" || this.activeZoneId === "19B") this.realm.onLanternPulse(this.hero, true);
       else if (this.activeZoneId === "18B" || this.activeZoneId === "4B") this.realm.onLanternPulse(this.hero, true, null, this.save.lang);
       else this.realm.onLanternPulse(this.hero);
       return;
