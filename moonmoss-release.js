@@ -9333,6 +9333,7 @@ var ChapterRealmEngine = class {
           if (this.echoOrbT >= 1.25) {
             this.echoOrbState = "idle";
             orb.visible = false;
+            this.customStatusZh = `\u932F\u904E\u63A5\u61C9\uFF0C\u6309 F\uFF0FE \u91CD\u65B0\u767C\u5C04\u8FF4\u8072\uFF08${this.echoCatchCount}/2\uFF09`;
             this.cb.onToast("\u932F\u904E\u63A5\u61C9\u6642\u6A5F\uFF0C\u53EF\u518D\u6309 F \u91CD\u65B0\u767C\u5C04\u8FF4\u8072\uFF01", 1.8);
           }
         }
