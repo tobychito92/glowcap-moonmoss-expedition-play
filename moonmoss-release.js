@@ -7687,6 +7687,19 @@ var ChapterRealmEngine = class {
         this.audio.play("lantern", 0.7);
         this.cb.onToast(this.lightModeDark ? "\u5F71\u5E55\u6A21\u5F0F\uFF1A\u6DF1\u5F71\u5C0D\u7126\uFF01\u5C0D\u9F4A\u5169\u500B\u5F71\u5076\u6846" : "\u7167\u660E\u6A21\u5F0F\uFF1A\u67E5\u770B\u5F71\u5076\u64FA\u4F4D", 2.2);
         this.evaluateTheatreAlignment();
+      } else if (n.kind === "switch" && this.currentZone.id === "21C" && this.currentZone.mechanic === "ch21_tetherfall_basin") {
+        // Advertised Lantern cast uses only the original outward launch, never the nearby timed catch.
+        const orb = this.bridgeMeshes.get("echo_orb");
+        const canLaunch = this.echoOrbState === "idle" && (this.echoCatchCount === 0 || this.echoCatchCount === 1) ||
+          this.echoOrbState === "caught" && this.echoCatchCount === 1;
+        if (!spentCharge || !Number.isFinite(hero.lanternCooldown) || hero.lanternCooldown <= 0 ||
+            this.zoneCompleted || this.relicClaimed || this.mechanicReady || !canLaunch ||
+            n.id !== "echo_post" || n.x !== 0 || n.z !== -7.5 || !n.mesh?.visible || this.nodes.some(other => other !== n && other.id === n.id) ||
+            !orb?.isMesh || orb.parent !== this.root || orb.visible !== (this.echoOrbState === "caught") ||
+            !(hero.hp > 0) || hero.pos.y !== 0 || this.heroJumpArc || this.ride?.riding ||
+            !Number.isFinite(px) || !Number.isFinite(pz) || !this.dewhoofDryCallRoute(hero, n)) continue;
+        this.activateSwitchNode(n, hero);
+        handled = true;
       } else if (n.kind === "switch" && this.currentZone.mechanic === "ch14_suncrest_bloomcourt") {
         handled = true;
         this.fireSuncrestSeedCannon();
@@ -12576,6 +12589,51 @@ var GameUI = class {
           #toast-banner.moonmoss-3b-first-span-note.visible { display: none; }
         }
       </style>
+      <style id="moonmoss-21c-echo-clear-css">
+        @media (min-width: 650px) and (max-width: 900px) and (min-height: 375px) and (max-height: 460px) and (orientation: landscape) {
+          #hud.moonmoss-21c-echo-clear .hud-top { position: relative; }
+          #hud.moonmoss-21c-echo-clear .hud-left { grid-column: 1; grid-row: 1; }
+          #hud.moonmoss-21c-echo-clear .hud-right { grid-column: 3; grid-row: 1; }
+          #hud.moonmoss-21c-echo-clear .hud-center {
+            position: absolute;
+            inset: 0 auto auto 0;
+            width: 236px;
+            max-width: calc(50% - 52px);
+            align-items: stretch;
+          }
+          #hud.moonmoss-21c-echo-clear.moonmoss-21c-echo-right .hud-center {
+            inset: 0 0 auto auto;
+          }
+          #hud.moonmoss-21c-echo-clear .compass-medallion {
+            align-self: flex-start;
+            margin-inline-start: 130px;
+          }
+          #hud.moonmoss-21c-echo-clear.moonmoss-21c-echo-right .compass-medallion {
+            align-self: flex-end;
+            margin-inline-start: 0;
+            margin-inline-end: 130px;
+          }
+          #hud.moonmoss-21c-echo-clear .zone-pill {
+            box-sizing: border-box;
+            min-width: 0;
+            max-width: 100%;
+            width: 100%;
+            margin-top: 19px;
+            overflow-wrap: anywhere;
+          }
+          #hud.moonmoss-21c-echo-clear.moonmoss-21c-echo-right .zone-pill { margin-top: 0; }
+          #hud.moonmoss-21c-echo-clear .zone-pill-title,
+          #hud.moonmoss-21c-echo-clear .zone-pill-sub { max-width: 100%; }
+          #hud.moonmoss-21c-echo-clear #toast-banner {
+            box-sizing: border-box;
+            min-width: 0;
+            max-width: 100%;
+            width: 100%;
+            white-space: normal;
+            overflow-wrap: anywhere;
+          }
+        }
+      </style>
       <style id="moonmoss-2c-narrow-toast-css">
         @media (max-width: 700px) and (max-height: 520px) and (orientation: landscape) {
           #hud.moonmoss-2c-narrow-toast .hud-top,
@@ -13505,7 +13563,14 @@ var GameUI = class {
     if (key === "objVictory") return SVG_OBJ_VILLAGE;
     return SVG_OBJ_SHRINE;
   }
+  updateEchoFlightHud(cameraX) {
+    const clear = Number.isFinite(cameraX);
+    const right = clear && (cameraX >= 1 || (cameraX > -1 && this.hudEl.classList.contains("moonmoss-21c-echo-right")));
+    this.hudEl.classList.toggle("moonmoss-21c-echo-clear", clear);
+    this.hudEl.classList.toggle("moonmoss-21c-echo-right", right);
+  }
   updateHud(opts) {
+    this.updateEchoFlightHud(opts.realm21CEchoCameraX);
     this.hudEl.classList.toggle("moonmoss-dock-portrait", opts.realmDockPortrait === true);
     this.hudEl.classList.toggle("moonmoss-winch-landscape", opts.realmWinchLandscapeCap === true);
     this.hudEl.classList.toggle("moonmoss-tideglass-compact", opts.realmTideglassCompact === true);
@@ -15961,7 +16026,7 @@ var GlowcapGame = class {
     if (!this.hero.triggerLanternPulse(this.audio, this.particles)) return;
     this.ui.notifyAction("lantern");
     if (this.activeZoneId !== "1") {
-      if (this.activeZoneId === "2A" || this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "10B" || this.activeZoneId === "11A" || this.activeZoneId === "19B" || this.activeZoneId === "20B") this.realm.onLanternPulse(this.hero, true);
+      if (this.activeZoneId === "2A" || this.activeZoneId === "6A" || this.activeZoneId === "7C" || this.activeZoneId === "10B" || this.activeZoneId === "11A" || this.activeZoneId === "19B" || this.activeZoneId === "20B" || this.activeZoneId === "21C") this.realm.onLanternPulse(this.hero, true);
       else if (this.activeZoneId === "18B" || this.activeZoneId === "4B") this.realm.onLanternPulse(this.hero, true, null, this.save.lang);
       else this.realm.onLanternPulse(this.hero);
       return;
@@ -16338,6 +16403,7 @@ var GlowcapGame = class {
           customContextPrompt: status.contextPromptZh,
           realmZoneTitle: `${status.titleZh} \xB7 ${status.zoneNameZh}`,
           realmZoneSub: status.mechanicHudZh,
+          realm21CEchoCameraX: status.zoneId === "21C" && (this.realm.echoOrbState === "out" || this.realm.echoOrbState === "return") ? this.camLook.x : null,
           realm14APollenForkNeedle: status.pollenForkNeedle === true,
           realm3BFirstSpanCue: status.zoneId === "3B",
           realmDockPortrait: status.zoneId === "2C" || (status.zoneId === "3B" && !status.completed) || status.zoneId === "4A" || status.zoneId === "4B" || status.zoneId === "4C" || status.zoneId === "5A" || status.zoneId === "5B" || status.zoneId === "5C" || status.zoneId === "6A" || status.zoneId === "6B" || status.zoneId === "6C" || status.zoneId === "7A" || status.zoneId === "7C" || status.zoneId === "8A" || status.zoneId === "9A" || status.zoneId === "9C" || status.zoneId === "10C" || status.zoneId === "12A" || status.zoneId === "11A",
