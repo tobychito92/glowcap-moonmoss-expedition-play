@@ -15844,6 +15844,7 @@ var GlowcapGame = class {
     return { mx, mz };
   }
   findSoftAssistTarget() {
+    if (this.activeZoneId !== "1") return null;
     let bestDist = 3.8;
     let bestDir = null;
     for (const e of this.enemies) {
