@@ -7965,7 +7965,14 @@ var ChapterRealmEngine = class {
     if (!this.active || !this.currentZone) return false;
     const px = hero.pos.x;
     const pz = hero.pos.z;
+    // One deliberate original F/touch boards or steps off the Moonboat. An
+    // OS-held repeat cannot reverse that action at the same or next dock.
+    const moonboat = this.currentZone.id === "2C" && this.currentZone.mechanic === "ch2_starwheel_ferry" &&
+      this.ride?.startX === 0 && this.ride.endX === 0 && this.ride.startZ === -6.8 &&
+      this.ride.endZ === -18.2 && this.ride.speed === 0.24 && this.ride.group?.isGroup &&
+      this.ride.group.parent === this.root;
     if (this.ride && this.ride.riding) {
+      if (moonboat && loomFresh === false && (this.ride.dockedAt === "start" || this.ride.dockedAt === "end")) return true;
       if (this.currentZone.mechanic === "ch4_winchworks" && this.ride.dockedAt === "moving") {
         if (this.winchBraceRemaining > 0) return true;
         if (this.loadedWinchInGust(this.ride)) {
@@ -8079,6 +8086,12 @@ var ChapterRealmEngine = class {
     if (best.kind === "dock" && this.ride) {
       const wantStart = best.id === "dock_near";
       const canBoard = wantStart && this.ride.dockedAt === "start" || !wantStart && this.ride.dockedAt === "end";
+      const originalMoonDock = moonboat && best.x === 0 && best.active && best.mesh?.isGroup &&
+        best.mesh.parent === this.root && best.mesh.visible &&
+        ((wantStart && best.z === -4.6) || (best.id === "dock_far" && best.z === -19.6));
+      // A held wait must not suddenly spend the player's Lantern when the
+      // outbound boat enters the existing paid recall window.
+      if (originalMoonDock && loomFresh === false && (canBoard || this.canRecallMoonboat(best,hero))) return true;
       if (canBoard) {
         this.ride.riding = true;
         this.ride.braked = false;
@@ -15961,7 +15974,7 @@ var GlowcapGame = class {
               this.ui.isAtlasOpen() || this.ui.isSettingsOpen() || this.hero.lanternCooldown > 0) return false;
           this.doLanternPulse();
           return this.hero.lanternCooldown > 0;
-        });
+        }, false, undefined, true, "zh", newPress);
       }
       if (this.activeZoneId === "5A") {
         const fresh = newPress && this.screen === "playing" && !this.ui.isDialogueVisible() && !this.ui.isAtlasOpen() && !this.ui.isSettingsOpen();
